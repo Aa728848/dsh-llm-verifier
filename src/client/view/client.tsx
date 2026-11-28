@@ -3,6 +3,7 @@ import type { SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
 // Type-only: the registry behind `ctx.slots` is a service of this package, so its `Context`
 // declaration has to be in this program for the registrations below to be type-checked at all.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
@@ -49,7 +50,14 @@ import {
 } from '../model/client-judges.ts'
 import { buildProcessCycles, type ProcessCycleTone } from '../model/client-process-cycles.ts'
 import { startSettingsPageLoad } from '../model/client-loading.ts'
-import type { ModelCatalogFailureView, ModelProviderGroupView } from '../model/client-native-model.ts'
+import {
+  fallbackUseMediaQuery,
+  type ModelCatalogFailureView,
+  type ModelProviderGroupView,
+  type NativeDocumentPortalHook,
+  type NativeMediaQueryHook,
+  type NativeMobileHook,
+} from '../model/client-native-model.ts'
 import { VERIFIER_ACTIVITY_POLL_MS, VerifierSessionMonitor } from '../model/client-session-store.ts'
 import { VerifierSettingsStore } from '../model/client-settings-store.ts'
 import { HostModelSelect } from './host-model-select.tsx'
@@ -160,7 +168,12 @@ settings: {
 export interface JudgeProbeView { label: string; provider: string; model: string; ok: boolean; channel?: string; channelProbed?: boolean; scoreA?: number; scoreB?: number; latencyMs: number; calls?: number; inputTokens?: number; cachedInputTokens?: number; outputTokens?: number; error?: string }
 export interface ProbeResultView { judges: JudgeProbeView[]; channelProbed?: boolean; rubric: { source: string; count: number; file?: string; error?: string } }
 
-interface VerifierSettingsProps { remote: VerifierRemote }
+interface VerifierSettingsProps {
+  remote: VerifierRemote
+  useMobile?: NativeMobileHook
+  useMediaQuery?: NativeMediaQueryHook
+  useDocumentPortal?: NativeDocumentPortalHook
+}
 interface StatisticsPageProps {
   sessionId?: string
   isGlobal?: boolean
@@ -360,9 +373,10 @@ export function iotThinkingSegments(t: I18nDict): { value: IotThinkingMode; labe
 
 const PAGE_MOTION_MS = 180
 
-export function VerifierSettings({ remote }: VerifierSettingsProps) {
+export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocumentPortal }: VerifierSettingsProps) {
   const lang = useLanguage()
   const t = dictionaries[lang]
+  const prefersReducedMotion = (useMediaQuery ?? fallbackUseMediaQuery)('(prefers-reduced-motion: reduce)')
   const [loaded,setLoaded]=useState<Loaded|null>(null); const [draft,setDraft]=useState<Values|null>(null); const [error,setError]=useState<string|null>(null); const [editing,setEditing]=useState<Record<string,string>>({})
   const [catalog,setCatalog]=useState<ModelCatalogState>({ groups: [], failures: [], status: 'idle', error: null })
   const [saveState,setSaveState]=useState<'saving'|'saved'|null>(null)
@@ -575,7 +589,7 @@ export function VerifierSettings({ remote }: VerifierSettingsProps) {
     const direction = SETTINGS_TABS.findIndex(tab => tab.id === next) > SETTINGS_TABS.findIndex(tab => tab.id === activeTab) ? 'forward' : 'back'
     const panel = panelRef.current
     const leaving = leavingRef.current
-    if (panel && leaving && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (panel && leaving && !prefersReducedMotion) {
       const still = panel.cloneNode(true) as HTMLElement
       still.removeAttribute('id')
       still.removeAttribute('data-enter')
@@ -723,6 +737,8 @@ export function VerifierSettings({ remote }: VerifierSettingsProps) {
       status={catalog.status}
       error={catalog.error}
       readOnly={readOnly || !enabled}
+      useMobile={useMobile}
+      useDocumentPortal={useDocumentPortal}
       onSelect={selectJudgeModel}
       onReload={loadCatalog}
     />

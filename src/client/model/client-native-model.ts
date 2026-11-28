@@ -1,5 +1,40 @@
 import type { ComponentType, ReactNode } from 'react'
 
+export interface NativeDocumentPortalProps {
+  readonly children?: ReactNode
+  readonly onKeyDown?: (event: KeyboardEvent) => void
+  readonly onKeyDownCapture?: (event: KeyboardEvent) => void
+}
+
+export type NativeMobileHook = () => boolean
+export type NativeMediaQueryHook = (query: string) => boolean
+export type NativeDocumentPortalHook = () => ComponentType<NativeDocumentPortalProps>
+
+/** Fallback media-query reader for pre-0.2.3-alpha.3 hosts without `uiResponsive` (D12). */
+export function fallbackUseMediaQuery(query: string): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  try {
+    return window.matchMedia(query).matches
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Resolve the standard hooks that DSH 0.2.3-alpha.3+'s `ModelSelect` requires (`useMobile`,
+ * `useDocumentPortal`), preferring host-injected slot hooks and falling back cleanly on older
+ * 0.2.x hosts or standalone renders (D12).
+ */
+export function resolveNativeModelHooks(
+  host: { useMobile?: NativeMobileHook; useDocumentPortal?: NativeDocumentPortalHook },
+  fallback: { useMobile: NativeMobileHook; useDocumentPortal: NativeDocumentPortalHook },
+): { useMobile: NativeMobileHook; useDocumentPortal: NativeDocumentPortalHook } {
+  return {
+    useMobile: typeof host.useMobile === 'function' ? host.useMobile : fallback.useMobile,
+    useDocumentPortal: typeof host.useDocumentPortal === 'function' ? host.useDocumentPortal : fallback.useDocumentPortal,
+  }
+}
+
 export interface JudgeModelSelection {
   provider: string
   model: string

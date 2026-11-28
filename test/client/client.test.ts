@@ -867,6 +867,7 @@ describe('verdict dashboard helpers', () => {
  * this UI is allowed to paint on.
  */
 const DESIGN_TOKENS: ReadonlySet<string> = new Set([
+  '--dsw-alias-bg-base',
   '--dsw-alias-bg-mask-2',
   '--dsw-alias-bg-module-platform',
   '--dsw-alias-bg-multi-select',
@@ -1292,5 +1293,15 @@ describe('DSH 0.2.3 client slot assembly and cross-version guards', () => {
     expect(menuSource).not.toMatch(/import\s*\{[^}]*\bIconChevronRightOutlineRegular\b/)
     expect(menuSource).toContain('data-model-menu-pane={VERIFIER_MODEL_MENU_PANE_KEY}')
     expect(panelSource).toContain('data-session-panel-row=""')
+    // DSH 0.2.3-alpha.3 session panel indicators draw their own overlaid 6x6 dot and contrast ring.
+    expect(panelSource).toContain("position: 'absolute'")
+    expect(panelSource).toContain('inset: 0')
+    expect(panelSource).toContain("boxShadow: '0 0 0 1.5px var(--dsw-alias-bg-base)'")
+    // DSH 0.2.3-alpha.3 settings section forwards standard responsive & document-portal hooks to NativeModelSelect.
+    const clientSource = readFileSync(fileURLToPath(new URL('../../src/client/view/client.tsx', import.meta.url)), 'utf8')
+    expect(clientSource).toContain('useMobile={useMobile}')
+    expect(clientSource).toContain('useDocumentPortal={useDocumentPortal}')
+    expect(clientSource).toContain('(useMediaQuery ?? fallbackUseMediaQuery)')
+    expect(clientSource).not.toContain("window.matchMedia('(prefers-reduced-motion: reduce)')")
   })
 })

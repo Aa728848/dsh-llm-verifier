@@ -32,13 +32,13 @@ if (process.env.DSH_VERIFIER_SKIP_HARNESS_CHECK === '1') {
 }
 
 /**
- * Every package root that `tsconfig.local.json` maps a bare specifier onto, taken from the
- * `<pkgRoot>/lib/types/...` target text rather than from a second hand-kept list.
- * @returns the absolute package roots, deduplicated.
+ * Every mapped declaration target in `tsconfig.local.json` alongside its package root, taken from
+ * the `<pkgRoot>/lib/types/...` target text rather than from a second hand-kept list.
+ * @returns deduplicated `{ packageRoot, declaration }` entries.
  */
-function mappedPackageRoots() {
+function mappedDeclarations() {
   const config = JSON.parse(readFileSync(join(repo, 'tsconfig.local.json'), 'utf8'))
-  const roots = new Set()
+  const entries = new Map()
   for (const targets of Object.values(config.compilerOptions?.paths ?? {})) {
     const target = Array.isArray(targets) ? targets[0] : undefined
     if (typeof target !== 'string') continue
@@ -47,9 +47,11 @@ function mappedPackageRoots() {
     const marker = 'lib/types/'
     const cut = target.replaceAll('\\', '/').lastIndexOf(marker)
     if (cut === -1) continue
-    roots.add(resolve(repo, target.slice(0, cut)))
+    const packageRoot = resolve(repo, target.slice(0, cut))
+    const declaration = resolve(repo, target)
+    entries.set(declaration, { packageRoot, declaration })
   }
-  return roots
+  return [...entries.values()]
 }
 
 /**
@@ -80,17 +82,16 @@ function newestSourceTime(root) {
   return newest
 }
 
-const roots = mappedPackageRoots()
+const entries = mappedDeclarations()
 const problems = []
-for (const packageRoot of roots) {
+for (const { packageRoot, declaration } of entries) {
   const label = relative(repo, packageRoot).replaceAll('\\', '/')
   if (!existsSync(packageRoot)) {
     problems.push(`${label}: the harness checkout is missing`)
     continue
   }
-  const declaration = join(packageRoot, 'lib', 'types', 'index.d.ts')
   if (!existsSync(declaration)) {
-    problems.push(`${label}: declarations were never built`)
+    problems.push(`${label}: declarations were never built (${relative(packageRoot, declaration).replaceAll('\\', '/')})`)
     continue
   }
   const source = newestSourceTime(join(packageRoot, 'src'))
@@ -111,4 +112,4 @@ if (problems.length > 0) {
   process.exit(1)
 }
 
-console.log(`check-harness-types: all ${roots.size} mapped packages are newer than their sources`)
+console.log(`check-harness-types: all ${entries.length} mapped declaration targets are newer than their sources`)

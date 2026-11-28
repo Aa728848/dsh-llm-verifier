@@ -73,7 +73,7 @@ describe('current session extraction', () => {
     expect(result.problem).toBe('New assigned task')
   })
 
-  it('ignores user-question-reply and schedule messages as task statements', async () => {
+  it('ignores user-question-reply, schedule, and time-context messages as task statements', async () => {
     const session = Session.create('session-00000000-0000-4000-8000-00000000000b' as never)
     session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'Original task' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
     session.append('user/message', createUserMessage({
@@ -84,11 +84,16 @@ describe('current session extraction', () => {
       content: [{ type: 'text', text: 'This is a scheduled message from the user\n[SCHEDULE REMINDER]' }],
       source: { kind: 'schedule' } as never,
     }), { surfaceOp: 'append' })
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: '<system-reminder>\nTime sampled while preparing\n</system-reminder>' }],
+      source: { kind: 'time-context' } as never,
+    }), { surfaceOp: 'append' })
     const agent = { id: session.id, session } as never
     const result = await extractSession(agent, async () => { throw new Error('no image expected') })
     expect(result.problem).toBe('Original task')
     expect(result.trace).not.toContain('answer_to_pending_question')
     expect(result.trace).not.toContain('SCHEDULE REMINDER')
+    expect(result.trace).not.toContain('Time sampled while preparing')
   })
 
   it('extracts PTC mode tool/code-dispatch events and redacts content', async () => {

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives'
 import * as nativeModelSelection from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import {
   captureNativeModelSelect,
@@ -6,13 +8,48 @@ import {
   type JudgeModelSelection,
   type ModelCatalogFailureView,
   type ModelProviderGroupView,
+  type NativeDocumentPortalHook,
+  type NativeDocumentPortalProps,
+  type NativeMobileHook,
   renderNativeModelSlot,
   resolveModelBadgeText,
+  resolveNativeModelHooks,
 } from '../model/client-native-model.ts'
 import { dictionaries, tFormat } from '../model/client-i18n.ts'
 
 const native = captureNativeModelSelect(nativeModelSelection)
 const NativeModelSelect = native.component
+
+const hostResponsiveProbe = uiPrimitives as unknown as { isMobileDevice?: () => boolean }
+
+function fallbackUseMobile(): boolean {
+  try {
+    return typeof hostResponsiveProbe.isMobileDevice === 'function' && hostResponsiveProbe.isMobileDevice() === true
+  } catch {
+    return false
+  }
+}
+
+function FallbackDocumentPortal({ children, onKeyDown, onKeyDownCapture }: NativeDocumentPortalProps) {
+  useLayoutEffect(() => {
+    if (typeof document === 'undefined' || !onKeyDownCapture) return undefined
+    const listen = (event: KeyboardEvent): void => { onKeyDownCapture(event) }
+    document.addEventListener('keydown', listen, true)
+    return () => { document.removeEventListener('keydown', listen, true) }
+  }, [onKeyDownCapture])
+  useLayoutEffect(() => {
+    if (typeof document === 'undefined' || !onKeyDown) return undefined
+    const listen = (event: KeyboardEvent): void => { onKeyDown(event) }
+    document.addEventListener('keydown', listen, false)
+    return () => { document.removeEventListener('keydown', listen, false) }
+  }, [onKeyDown])
+  if (typeof document === 'undefined' || !document.body) return <>{children}</>
+  return createPortal(children, document.body)
+}
+
+function fallbackUseDocumentPortal() {
+  return FallbackDocumentPortal
+}
 
 export interface HostModelSelectProps {
   lang: 'zh' | 'en'
@@ -22,13 +59,15 @@ export interface HostModelSelectProps {
   status: 'idle' | 'loading' | 'ready' | 'error'
   error: string | null
   readOnly: boolean
+  useMobile?: NativeMobileHook
+  useDocumentPortal?: NativeDocumentPortalHook
   onSelect(selection: JudgeModelSelection): void | Promise<void>
   onReload(): void
 }
 
 /** DSH's own two-level model/effort selector, controlled by the plugin's settings draft. */
 export function HostModelSelect(props: HostModelSelectProps) {
-  const { selection, groups, failures, status, error, readOnly, onSelect, onReload, lang } = props
+  const { selection, groups, failures, status, error, readOnly, useMobile, useDocumentPortal, onSelect, onReload, lang } = props
   const directory = useMemo(() => createModelDirectory({
     current: selection,
     retainedEffort: selection.reasoningEffort,
@@ -101,6 +140,10 @@ export function HostModelSelect(props: HostModelSelectProps) {
       return { ok: false as const, error: { code: 'settings/update-failed', message: text } }
     }
   }
+  const nativeHooks = resolveNativeModelHooks(
+    { useMobile, useDocumentPortal },
+    { useMobile: fallbackUseMobile, useDocumentPortal: fallbackUseDocumentPortal },
+  )
   return <NativeModelSelect
     locked={readOnly}
     available
@@ -110,6 +153,8 @@ export function HostModelSelect(props: HostModelSelectProps) {
     resolveText={(text: Parameters<typeof resolveModelBadgeText>[0]) => resolveModelBadgeText(text, lang)}
     t={translate}
     renderSlot={renderNativeModelSlot}
+    useMobile={nativeHooks.useMobile}
+    useDocumentPortal={nativeHooks.useDocumentPortal}
   />
 }
 

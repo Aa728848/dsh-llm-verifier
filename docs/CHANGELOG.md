@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- **[DSH 0.2.3-alpha.3 / Cordis 4.2.0-alpha.2 / React 19] 对齐最新宿主运行时、响应式标准 Hook 与侧栏对话语义**
+  - **依赖与兼容范围**：19 条 `@deepseek-ai/dsh-*` 开发依赖精确锁定至 `0.2.3-alpha.3`（新增编译期类型包 `@deepseek-ai/dsh-client-ui-responsive`，不列入启动硬注入），`@deepseek-ai/cordis` 开发依赖锁定至 `4.2.0-alpha.2` 且 `peerDependencies` 扩展 `|| ^4.2.0-alpha.2`；客户端编译与类型依赖随宿主升级至 React 19（`react` / `react-dom` `^19.3.1`、`@types/react` `~19.3.2`、`@types/react-dom` `~19.3.0`）；同步更新 `pnpm-workspace.yaml`、`tsdown.config.ts`、`tsconfig.local.json`（适配 `ui-primitives` / `ui-slots` 迁至 `lib/types/client/index.d.ts`）与 `scripts/check-harness-types.mjs`
+  - **修复原生模型选择器在 0.2.3-alpha.3 下的崩溃**：`ModelSelect` 改为调用宿主标准 Hook `useMobile` 与 `useDocumentPortal`。`VerifierSettings` 现向 `HostModelSelect` 透传这两项标准 Hook（并用 `useMediaQuery` / 降级读取替代直接调用 `window.matchMedia`）；`client-native-model.ts` 与 `host-model-select.tsx` 为旧 0.2.x 宿主和独立渲染提供 `isMobileDevice` 与 `createPortal` 安全降级
+  - **修复侧栏对话（Side Conversation）误判为子代理**：DSH 0.2.3-alpha.3 的 `origin: 'side'` 侧栏对话开始在 `SessionHeader.parentSession` 记录来源会话 ID。`isSubagentSession()` 调整为 `origin` 存在时严格按 `origin === 'subagent'` 判定，仅在历史无 `origin` 日志上回退检查 `parentSession`，避免用户在侧栏对话工作时自动验收门控被静默跳过
+  - **适配 Session Panel 角标自绘契约**：按 `session-panel-indicators` 升级指南，将 `VerifierSessionPanelIndicator` 更新为 `position: absolute; inset: 0; borderRadius: 50%` 并自绘 `1.5px var(--dsw-alias-bg-base)` 对比外圈（同步加入设计令牌白名单），兼容 0.2.3-alpha.3 的 6×6 叠放容器与 `list-item-roots`
+  - **工具分类对齐最新宿主目录**：`PASSIVE_TOOLS` 补齐 `document_render`（保留旧名 `office_render`）、IM 只读工具（`im_history`、`im_members`、`im_read`、`im_read_file`、`im_read_image`）及浏览器只读/导航工具（`stagehand_extract`、`stagehand_observe`、`stagehand_screenshot`、`stagehand_navigate`、`stagehand_tabs`）；`CONSEQUENTIAL_TOOLS` 补齐 `document_convert`、`document_recalculate`（保留旧名 `office_*`）、IM 发布工具（`im_reply`、`im_send`、`im_send_file`）与浏览器动作工具 `stagehand_act`
+  - **其余 0.2.3-alpha.3 宿主变更逐项核验结论**：`tool-registry-roots`（`defineTool` / `ctx.tools.register` 保持兼容）、`ui-slots` / `ui-primitives` 动态插件化（客户端维持包根导入以覆盖 0.2.0~0.2.3 全系，并受 0.2.3-alpha.3 双侧等价承诺保护）、`list-item-roots` / `hoc-slot-children-outlet` / `factory-content-roots`、`INVALID_TOOL_ARGUMENTS` 错误码、`time-context` `<system-reminder>` 外框、`workspace-changes` 3s 超时默认值、`agent/pre-step` `modelSelection`、SQLite 逐行事件存储、`apply_patch` 默认跟随 `edit` 及 `bundle-row-package-selection` 均已逐项核验并确认兼容
 
 ## 0.21.0 - 2026-11-24
 - **[DSH 0.2.3-alpha.2 / Cordis 4.2.0-alpha.1] 全面对齐最新宿主版本与新时代前端扩展能力**

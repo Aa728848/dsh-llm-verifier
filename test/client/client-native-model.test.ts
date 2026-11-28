@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   captureNativeModelSelect,
   createModelDirectory,
+  fallbackUseMediaQuery,
   renderNativeModelSlot,
   resolveModelBadgeText,
+  resolveNativeModelHooks,
   type ModelDirectorySnapshot,
 } from '../../src/client/model/client-native-model.ts'
 
@@ -76,5 +78,32 @@ describe('native model directory adapter', () => {
     expect(renderNativeModelSlot('conversation.input.model.pane', { closePane: () => {} }, { entryKey: 'agent-team', fallback: 'pane' })).toBe('pane')
     const hostSelectSource = readFileSync(new URL('../../src/client/view/host-model-select.tsx', import.meta.url), 'utf8')
     expect(hostSelectSource).toContain('renderSlot={renderNativeModelSlot}')
+    expect(hostSelectSource).toContain('useMobile={nativeHooks.useMobile}')
+    expect(hostSelectSource).toContain('useDocumentPortal={nativeHooks.useDocumentPortal}')
+  })
+
+  it('forwards host useMobile and useDocumentPortal hooks when supplied and falls back cleanly on older hosts', () => {
+    const hostMobile = () => true
+    const HostPortal = ({ children }: { children?: unknown }) => children as null
+    const hostPortal = () => HostPortal
+    const fallbackMobile = () => false
+    const FallbackPortal = ({ children }: { children?: unknown }) => children as null
+    const fallbackPortal = () => FallbackPortal
+
+    const fromHost = resolveNativeModelHooks(
+      { useMobile: hostMobile, useDocumentPortal: hostPortal },
+      { useMobile: fallbackMobile, useDocumentPortal: fallbackPortal },
+    )
+    expect(fromHost.useMobile).toBe(hostMobile)
+    expect(fromHost.useDocumentPortal).toBe(hostPortal)
+
+    const fromFallback = resolveNativeModelHooks(
+      {},
+      { useMobile: fallbackMobile, useDocumentPortal: fallbackPortal },
+    )
+    expect(fromFallback.useMobile).toBe(fallbackMobile)
+    expect(fromFallback.useDocumentPortal).toBe(fallbackPortal)
+
+    expect(fallbackUseMediaQuery('(prefers-reduced-motion: reduce)')).toBe(false)
   })
 })

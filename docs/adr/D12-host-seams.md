@@ -18,12 +18,13 @@
 | 已解析设置 `fiber.effectiveConfig` 与旧 `fiber.config` | `config/config.ts` 的 `installVerifierSettings()` |
 | 图标导出名（尺寸后缀 → 笔画后缀） | `client/view/client.tsx` 顶部按名探测 |
 | `dsh-claude-style` 的可选外部选择器、DSH 原生选择器与旧控件 | `client/view/host-model-select.tsx` 按能力探测，共用同一受控目录 |
-| DSH 原生模型选择器未从包入口导出，旧宿主又可能缺少其注册形态；新列表子插槽省略 `options`，keyed 详情子插槽传入 `entryKey` | `client/model/client-native-model.ts` 的 `captureNativeModelSelect()` / `renderNativeModelSlot()`；失败时退回旧控件 |
+| DSH 原生模型选择器未从包入口导出，旧宿主又可能缺少其注册形态；新列表子插槽省略 `options`，keyed 详情子插槽传入 `entryKey`；0.2.3-alpha.3+ 要求标准 Hook `useMobile` / `useDocumentPortal`（设置页亦优先读 `useMediaQuery`） | `client/model/client-native-model.ts` 的 `captureNativeModelSelect()` / `renderNativeModelSlot()` / `resolveNativeModelHooks()` / `fallbackUseMediaQuery()`；缺失时降级兜底或退回旧控件 |
+| 子代理会话分类（0.2.3-alpha.3+ 侧栏对话 `origin: 'side'` 亦携带 `parentSession`） | `routing/auto.ts` 的 `isSubagentSession()`：`origin` 存在时仅认 `'subagent'`，无 `origin` 时回退 `parentSession` |
 | 子代理委托工具实例名（`subagent` / `subagent_fork` / `subagent_oar` / `subagent_*`） | `routing/router.ts` 的 `isSubagentDelegationTool()` |
 | 具名子代理结算（`subagent/catalog` 映射与通知主语）及 `interrupt_agent` 参数（`agent` / `target` / `agent_id`） | `routing/auto.ts` 的 `hasPendingSubagents()` / `interruptAgentTarget()` |
 | 免工具 `action-card` 围栏代码块与 `action-cards/decision` 决策事件（0.2.2-rc.5+） | `routing/auto.ts` 的 `hasActionCardFence()` / `inspectUserInteractionPause()` |
 | 凭证读取（已挂载 `credentials` 服务优先；无服务时探测 `resolveCredentialRef` 启动环境与 `normalizeApiKey` 校验） | `judge/top-logprobs.ts` 的 `credential()` |
-| Session Panel 插槽及可选原语（`HoverCard` / `HoverCardGroup`）与 `useSessionStatus`（`Map` / 普通对象） | `client/view/session-panel.tsx` 按能力探测，旧宿主由 `slots.inject` 静默跳过 |
+| Session Panel 插槽及可选原语（`HoverCard` / `HoverCardGroup`）、`useSessionStatus`（`Map` / 普通对象）与 0.2.3-alpha.3 自绘 6×6 角标指示点 | `client/view/session-panel.tsx` 按能力探测并自绘圆点与外圈，旧宿主由 `slots.inject` 静默跳过 |
 | 主对话模型菜单钻取扩展（`openPane` / `Switch` / `IconChevronRightOutlineRegular` 能力探测） | `client/view/model-menu.tsx`，无 `openPane` 的旧宿主自动隐身 |
 
 ## 后果

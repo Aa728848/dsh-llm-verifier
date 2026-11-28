@@ -42,13 +42,15 @@ export interface AutoTaskEvidence {
 const PASSIVE_TOOLS = new Set([
   'read', 'read_image', 'glob', 'grep', 'lsp', 'web_search', 'web_fetch', 'ssh_list', 'job_list',
   'job_output', 'list_agents', 'wait_agent', 'list_subagent_models', 'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
-  'get_goal', 'skill', 'load_workspace_dependencies', 'office_render', 'mcp__codegraph__codegraph_explore', 'ask_user_question',
+  'get_goal', 'skill', 'load_workspace_dependencies', 'office_render', 'document_render', 'mcp__codegraph__codegraph_explore', 'ask_user_question',
   'todo_write', 'team_task_list', 'team_task_get', 'schedule_list', 'schedule_view',
   'timeline_tree', 'timeline_tasks', 'timeline_pull', 'timeline_read', 'timeline_reply',
   'cordis_inspect', 'cordis_inspect_list', 'cordis_inspect_query', 'plugin_market', 'propose_action',
   'terminal_read', 'terminal_list', 'user_terminal_list', 'user_terminal_read',
   'list_workspace', 'list_session',
   'session_search', 'session_event_search', 'session_trace', 'session_event_trace', 'session_event_read',
+  'im_history', 'im_members', 'im_read', 'im_read_file', 'im_read_image',
+  'stagehand_extract', 'stagehand_observe', 'stagehand_screenshot', 'stagehand_navigate', 'stagehand_tabs',
   'present', 'run_code', 'cua_run_code',
 ])
 const VERIFIER_TOOLS = new Set([
@@ -56,25 +58,27 @@ const VERIFIER_TOOLS = new Set([
 ])
 const CONSEQUENTIAL_TOOLS = new Set([
   'edit', 'write', 'apply_patch', 'str_replace_editor', 'pwsh', 'bash', 'codex_image_generate',
-  'office_convert', 'office_recalculate', 'cua',
+  'office_convert', 'office_recalculate', 'document_convert', 'document_recalculate', 'cua',
   'terminal_open', 'terminal_send', 'terminal_signal', 'terminal_close',
   'ssh_exec', 'ssh_upload', 'ssh_download', 'ssh_tunnel', 'ssh_cluster',
   'job_kill', 'workbench_session_delete', 'create_goal', 'update_goal',
   'schedule_create', 'schedule_edit', 'create_worktree', 'enter_worktree', 'exit_worktree',
   'plugin_manager', 'session_send_message', 'ralph',
+  'im_reply', 'im_send', 'im_send_file', 'stagehand_act',
 ])
 
 /**
  * Whether an agent session inherits delegated-child gating rather than being
- * treated as the operator's own topic. Current hosts mark subagents with
- * `origin`; `parentSession` retains compatibility with historical child logs.
- * Independent forks created by newer hosts have neither field.
+ * treated as the operator's own topic. Current hosts classify non-top-level
+ * sessions via `origin` (`'subagent'` vs `'side'`, both carrying `parentSession`);
+ * `parentSession` alone is only consulted for legacy child logs without `origin`.
  * @param agent - Agent (or any object exposing its session).
- * @returns True for subagents and legacy parent-linked child sessions.
+ * @returns True for subagents and legacy origin-less parent-linked child sessions.
  */
 export function isSubagentSession(agent: { session?: unknown } | undefined): boolean {
   const header = (agent?.session as { header?: { origin?: string; parentSession?: unknown } } | undefined)?.header
-  return header?.origin === 'subagent' || header?.parentSession !== undefined
+  if (header?.origin !== undefined) return header.origin === 'subagent'
+  return header?.parentSession !== undefined
 }
 
 const VERIFIER_SESSION_TOOL = 'verifier_current_session'

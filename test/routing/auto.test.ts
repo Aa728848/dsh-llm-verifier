@@ -201,13 +201,18 @@ describe('automatic verification policy', () => {
     expect(analyzeAutoTask(session.snapshotEvents(), smart)).toMatchObject({ eligible: true, consequentialToolCalls: 2 })
   })
 
-  it('recognizes delegated child sessions without misclassifying independent forks', () => {
+  it('recognizes delegated child sessions without misclassifying independent forks or side conversations', () => {
     expect(isSubagentSession(undefined)).toBe(false)
     expect(isSubagentSession({ session: {} })).toBe(false)
     expect(isSubagentSession({ session: { header: { id: 's1' } } })).toBe(false)
     expect(isSubagentSession({ session: { header: { id: 's2', origin: 'subagent' } } })).toBe(true)
+    expect(isSubagentSession({ session: { header: { id: 's2b', origin: 'subagent', parentSession: 's1' } } })).toBe(true)
+    // Legacy pre-origin child log still falls back to parentSession.
     expect(isSubagentSession({ session: { header: { id: 's3', parentSession: 's1' } } })).toBe(true)
     expect(isSubagentSession({ session: { header: { id: 's4', isSeeded: true } } })).toBe(false)
+    // DSH 0.2.3-alpha.3+ side conversations record source lineage in parentSession with origin: 'side'.
+    expect(isSubagentSession({ session: { header: { id: 's5', origin: 'side', parentSession: 's1' } } })).toBe(false)
+    expect(isSubagentSession({ session: { header: { id: 's6', origin: 'side' } } })).toBe(false)
   })
 
   it('builds actionable low-score feedback', () => {
@@ -879,5 +884,60 @@ describe('DSH 0.2.3 tool classification and tool-less action-card pauses', () =>
     // Once the user records a decision on the card, the pause lifts.
     session.append('action-cards/decision' as never, { cardId: 'card-1', decision: 'dismissed' } as never)
     expect(inspectUserInteractionPause(session.snapshotEvents(), 0, 1)).toBeUndefined()
+  })
+
+  it('classifies DSH 0.2.3-alpha.3 document, IM, and Stagehand tools for eligibility and staleness', () => {
+    const passiveNames = [
+      'document_render',
+      'im_history', 'im_members', 'im_read', 'im_read_file', 'im_read_image',
+      'stagehand_extract', 'stagehand_observe', 'stagehand_screenshot', 'stagehand_navigate', 'stagehand_tabs',
+    ] as const
+    const passiveSession = taskSession()
+    for (const [index, name] of passiveNames.entries()) {
+      call(passiveSession, name, 'passive-' + index)
+    }
+    expect(analyzeAutoTask(passiveSession.snapshotEvents(), smart)).toMatchObject({
+      toolCalls: passiveNames.length,
+      consequentialToolCalls: 0,
+      eligible: false,
+      reason: 'no-consequential-work',
+    })
+
+    // Passive reads after a passing manual review must not invalidate the verdict.
+    const stillFresh = taskSession()
+    call(stillFresh, 'edit', 'e1'); call(stillFresh, 'pwsh', 'e2'); call(stillFresh, 'read', 'e3')
+    sessionVerify(stillFresh, 'v1', verdict(0.9, 'A', { toSeq: 9 }))
+    call(stillFresh, 'document_render', 'p-doc')
+    call(stillFresh, 'im_read', 'p-im')
+    call(stillFresh, 'stagehand_screenshot', 'p-sh')
+    expect(analyzeAutoTask(stillFresh.snapshotEvents(), smart)).toMatchObject({
+      manualVerificationAccepted: true,
+      eligible: false,
+      reason: 'already-verified',
+    })
+
+    const consequentialNames = [
+      'document_convert', 'document_recalculate',
+      'im_reply', 'im_send', 'im_send_file',
+      'stagehand_act',
+    ] as const
+    for (const name of consequentialNames) {
+      const strictSession = taskSession()
+      call(strictSession, name, 'c-' + name)
+      expect(analyzeAutoTask(strictSession.snapshotEvents(), { ...smart, mode: 'strict' }), name + ' should be consequential').toMatchObject({
+        consequentialToolCalls: 1,
+        eligible: true,
+        reason: 'strict-eligible',
+      })
+
+      const postPass = taskSession()
+      call(postPass, 'edit', 'e1'); call(postPass, 'pwsh', 'e2'); call(postPass, 'read', 'e3')
+      sessionVerify(postPass, 'v1', verdict(0.9, 'A', { toSeq: 9 }))
+      call(postPass, name, 'after-' + name)
+      expect(analyzeAutoTask(postPass.snapshotEvents(), smart), name + ' after pass should invalidate verdict').toMatchObject({
+        manualVerificationAccepted: false,
+        eligible: true,
+      })
+    }
   })
 })

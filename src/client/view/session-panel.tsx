@@ -75,7 +75,7 @@ const visuallyHiddenStyle: React.CSSProperties = {
   padding: 0,
   margin: -1,
   overflow: 'hidden',
-  clip: 'rect(0, 0, 0, 0)',
+  clipPath: 'inset(50%)',
   whiteSpace: 'nowrap',
   border: 0,
 }
@@ -308,7 +308,14 @@ export function VerifierSessionPanelIndicator({
   return (
     <span
       data-verifier-panel-indicator={indicator.kind}
-      style={{ display: 'block', width: '100%', height: '100%', borderRadius: '50%', background: indicator.color }}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        borderRadius: '50%',
+        background: indicator.color,
+        boxShadow: '0 0 0 1.5px var(--dsw-alias-bg-base)',
+        ...({ cornerShape: 'round' } as React.CSSProperties),
+      }}
     >
       <span style={visuallyHiddenStyle}>{indicator.label}</span>
     </span>
