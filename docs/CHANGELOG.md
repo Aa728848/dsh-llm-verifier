@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 0.21.1 - 2026-11-28
 - **[DSH 0.2.3-alpha.3 / Cordis 4.2.0-alpha.2 / React 19] 对齐最新宿主运行时、响应式标准 Hook 与侧栏对话语义**
   - **依赖与兼容范围**：19 条 `@deepseek-ai/dsh-*` 开发依赖精确锁定至 `0.2.3-alpha.3`（新增编译期类型包 `@deepseek-ai/dsh-client-ui-responsive`，不列入启动硬注入），`@deepseek-ai/cordis` 开发依赖锁定至 `4.2.0-alpha.2` 且 `peerDependencies` 扩展 `|| ^4.2.0-alpha.2`；客户端编译与类型依赖随宿主升级至 React 19（`react` / `react-dom` `^19.3.1`、`@types/react` `~19.3.2`、`@types/react-dom` `~19.3.0`）；同步更新 `pnpm-workspace.yaml`、`tsdown.config.ts`、`tsconfig.local.json`（适配 `ui-primitives` / `ui-slots` 迁至 `lib/types/client/index.d.ts`）与 `scripts/check-harness-types.mjs`
   - **修复原生模型选择器在 0.2.3-alpha.3 下的崩溃**：`ModelSelect` 改为调用宿主标准 Hook `useMobile` 与 `useDocumentPortal`。`VerifierSettings` 现向 `HostModelSelect` 透传这两项标准 Hook（并用 `useMediaQuery` / 降级读取替代直接调用 `window.matchMedia`）；`client-native-model.ts` 与 `host-model-select.tsx` 为旧 0.2.x 宿主和独立渲染提供 `isMobileDevice` 与 `createPortal` 安全降级
