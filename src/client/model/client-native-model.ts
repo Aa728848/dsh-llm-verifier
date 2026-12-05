@@ -74,6 +74,76 @@ export interface ModelCatalogFailureView {
   message: string
 }
 
+export interface ModelCatalogResponse {
+  ok: boolean
+  value: {
+    groups: readonly ModelProviderGroupView[]
+    failures: readonly { id?: string; provider?: string; name?: string; message: string }[]
+  }
+  error: { code?: string; message: string }
+}
+
+export interface ModelCatalogRemote {
+  models?: { catalog?: () => Promise<ModelCatalogResponse> }
+  session?: { modelCatalog?: () => Promise<ModelCatalogResponse> }
+}
+
+export type RemoteCatalogServiceGetter = (name: 'remote.models' | 'remote.session') => unknown
+
+function tryGetRemoteService(getService: RemoteCatalogServiceGetter | undefined, name: 'remote.models' | 'remote.session'): unknown {
+  if (typeof getService !== 'function') return undefined
+  try {
+    return getService(name)
+  } catch {
+    return undefined
+  }
+}
+
+function tryReadRemoteNamespace<K extends keyof ModelCatalogRemote>(remote: ModelCatalogRemote, key: K): ModelCatalogRemote[K] | undefined {
+  // Cordis's traceable proxy throws on undeclared dotted services (`remote.models`) when a plugin
+  // keeps them optional for older 0.2.x hosts (D12).
+  try {
+    return remote[key]
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Read the deployment model catalog across DSH 0.2.x hosts (D12).
+ *
+ * Prefers `remote.models.catalog()` (DSH 0.2.3-alpha.4+) via `ctx.get('remote.models')` so the
+ * plugin never has to hard-inject `remote.models`, falling back to `remote.session.modelCatalog()`
+ * on older hosts. An error response from an active endpoint fails closed instead of retrying the legacy one (D3).
+ */
+export async function readHostModelCatalog(
+  remote: ModelCatalogRemote,
+  getService?: RemoteCatalogServiceGetter,
+): Promise<{ groups: readonly ModelProviderGroupView[]; failures: readonly ModelCatalogFailureView[] }> {
+  const models = (tryGetRemoteService(getService, 'remote.models') as ModelCatalogRemote['models'] | undefined)
+    ?? tryReadRemoteNamespace(remote, 'models')
+  let response: ModelCatalogResponse
+  if (typeof models?.catalog === 'function') {
+    response = await models.catalog()
+  } else {
+    const session = (tryGetRemoteService(getService, 'remote.session') as ModelCatalogRemote['session'] | undefined)
+      ?? tryReadRemoteNamespace(remote, 'session')
+    if (typeof session?.modelCatalog !== 'function') {
+      throw new Error('llm-verifier: host model catalog endpoint is unavailable')
+    }
+    response = await session.modelCatalog()
+  }
+  if (!response.ok) throw new Error(response.error.message)
+  return {
+    groups: response.value.groups,
+    failures: response.value.failures.map(failure => ({
+      id: failure.id ?? failure.provider ?? failure.name ?? 'unknown',
+      name: failure.name ?? failure.id ?? failure.provider ?? 'unknown',
+      message: failure.message,
+    })),
+  }
+}
+
 export interface ModelDirectorySnapshot {
   current: JudgeModelSelection | null
   retainedEffort?: string

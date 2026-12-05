@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **[DSH 0.2.3-alpha.4 / Cordis 4.2.0-alpha.3 / Schemastery 3.20.0-alpha.3] 同步最新宿主契约、模型目录 Remote 命名空间与远程 Environment 兼容**
+  - **依赖与兼容范围**：19 条 `@deepseek-ai/dsh-*` 开发依赖精确锁定至 `0.2.3-alpha.4`（移除已无引用的 `dsh-compaction-basic`，新增开发/测试依赖 `dsh-session-data` 与 `dsh-session-store`，不列入 `peerDependencies` 以保持 0.2.0~0.2.3-alpha.3 兼容）；`@deepseek-ai/cordis` 开发依赖锁定至 `4.2.0-alpha.3` 且 `peerDependencies` 追加 `|| ^4.2.0-alpha.3`；`@deepseek-ai/schemastery` 开发依赖锁定至 `3.20.0-alpha.3`；`engines.dsh` 与 8 条 DSH peer 保持 `>=0.2.0-rc.1 <0.3.0-0`；同步更新 `pnpm-workspace.yaml` 与 `tsconfig.local.json`（清理已移除的 `dsh-client-ui-session-panel` / `dsh-compaction-basic` 映射并补齐 `dsh-session-data`、`dsh-session-store`、`@deepseek-ai/schemastery`）
+  - **适配 `models-remote` 命名空间迁移（D12）**：DSH `0.2.3-alpha.4` 将 `remote.session.modelCatalog()` 移至 `remote.models.catalog()`。在 `client-native-model.ts` 新增唯一读取点 `readHostModelCatalog()`，通过 `ctx.get('remote.models')` 优先探测 `remote.models.catalog()`（避免因兼容旧宿主未硬注入 `remote.models` 而触发 Cordis traceable proxy 抛错），旧宿主回退 `remote.session.modelCatalog()`，活跃端点返回错误时按 D3 直接抛出而不误回退旧端点
+  - **适配实验性 Environment（SSH 远程主机）插件**：4 个显式评审工具（`verifier_compare`、`verifier_select`、`verifier_track`、`verifier_current_session`）均声明 `environment: 'independent'`，确保 Agent 切至远程主机后仍可调用而不被宿主以 `ENVIRONMENT_UNSUPPORTED` 拒绝；0.2.0~0.2.3-alpha.3 的 `defineTool()` 自动忽略该字段
+  - **适配 `@deepseek-ai/dsh-session` 拆包与会话续跑消息源**：`src/` 仅使用 `dsh-session` 类型导入，运行时不受拆包影响；`test/transcript/session.test.ts` 迁移至 `buildSessionHeader` + `checkSessionLog` + `ArraySessionData` + `Session.fromData(..., { mode: 'create' })`，并补充验证 `session-auto-resume` 消息来源会被 `extractSession()` 忽略
+  - **其余 0.2.3-alpha.4 宿主变更逐项核验结论**：DeepSeek 账号/API 隐藏 `off` 推理等级（由宿主 `ModelSelect` 内部完成，`HostModelSelect` 自动继承，`captureNativeModelSelect` 与 props 签名不变）、Cordis `4.2.0-alpha.3` `ctx.emit()` 错误隔离与派发期移除监听器快照（仓库未调用 `ctx.emit()`）、`tool-call-parent` / `ptc-state-loss` / PTC 工具展示（未读 `exec.parent`，`tool/ptc-dispatch` 结构未变）、`pi-ai 1.8.0` 目录与价格表格式、`session-panel-indicator-removed`（Session Panel 已于前次提交移除）及 `chat-node-presentation-hook` / `desktop-files-remote` / `directory-picker-composition` / `message-feedback-live-sessions` / `liveshare-plugin-offer-waits-for-bundles` / `session-empty-seed` 均已逐项核验并确认兼容
+
 - **[破坏性] 收缩为 manual-only 显式评审**
   - 删除 `smart` / `strict` 自动门控及 `agent/pre-step`、`agent/turn-stopping`、`llm/stream` 生命周期接线；插件不再自动 steering、不再在回合边界调用判官
   - 删除语义自动路由、交付阶段调度、Team 自动门禁、请求级过程选优与 DeepSeek 辅助思考改写；对应 `src/routing/`、`src/process/`、`src/iot/`、Team gate 与活动提示模块一并移除

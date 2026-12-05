@@ -47,11 +47,14 @@ import {
 import { startSettingsPageLoad } from '../model/client-loading.ts'
 import {
   fallbackUseMediaQuery,
+  readHostModelCatalog,
   type ModelCatalogFailureView,
+  type ModelCatalogRemote,
   type ModelProviderGroupView,
   type NativeDocumentPortalHook,
   type NativeMediaQueryHook,
   type NativeMobileHook,
+  type RemoteCatalogServiceGetter,
 } from '../model/client-native-model.ts'
 import { HostModelSelect } from './host-model-select.tsx'
 import {
@@ -103,16 +106,9 @@ interface ToolStatistics { toolName: string; invocations: number; successes: num
 interface ModelStatistics { provider: string; model: string; invocations: number; calls: number; tokens: number; estimatedCostUsd: number }
 interface Totals extends RunStats { invocations: number; successes: number; failures: number; successRate: number; averageDurationMs: number; tokens: number; cacheHitRate: number; prefixCacheHitRate: number }
 interface StatisticsOverview { generatedAt: number; fromMs: number; toMs: number; sessionId?: string; totals: Totals; daily: DailyStatistics[]; tools: ToolStatistics[]; models: ModelStatistics[]; recent: InvocationRecord[] }
-interface VerifierRemote {
+interface VerifierRemote extends ModelCatalogRemote {
   $on?(event: string, listener: (...args: unknown[]) => void): () => void
-  session: {
-    modelCatalog(): Promise<{
-      ok: boolean
-      value: { groups: readonly ModelProviderGroupView[]; failures: readonly { id?: string; provider?: string; name?: string; message: string }[] }
-      error: { message: string }
-    }>
-  }
-settings: {
+  settings: {
       describe(): Promise<{
         ok: boolean
         value: { writable: boolean; namespaces: readonly SettingsNamespaceView[] }
@@ -153,6 +149,7 @@ export interface ProbeResultView { judges: JudgeProbeView[]; channelProbed?: boo
 
 interface VerifierSettingsProps {
   remote: VerifierRemote
+  getRemoteService?: RemoteCatalogServiceGetter
   useMobile?: NativeMobileHook
   useMediaQuery?: NativeMediaQueryHook
   useDocumentPortal?: NativeDocumentPortalHook
@@ -341,7 +338,7 @@ function SettingsTabIcon({ id }: { id: SettingsTabId }) {
 
 const PAGE_MOTION_MS = 180
 
-export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocumentPortal }: VerifierSettingsProps) {
+export function VerifierSettings({ remote, getRemoteService, useMobile, useMediaQuery, useDocumentPortal }: VerifierSettingsProps) {
   const lang = useLanguage()
   const t = dictionaries[lang]
   const prefersReducedMotion = (useMediaQuery ?? fallbackUseMediaQuery)('(prefers-reduced-motion: reduce)')
@@ -365,18 +362,7 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
     if(!view)throw new Error(t['settings.nsUnregistered'])
     return {settings:view,writable:s.value.writable}
   }
-  const readCatalog=async():Promise<Pick<ModelCatalogState,'groups'|'failures'>>=>{
-    const m=await remote.session.modelCatalog()
-    if(!m.ok)throw new Error(m.error.message)
-    return {
-      groups:m.value.groups,
-      failures:m.value.failures.map(f=>({
-        id:f.id??f.provider??f.name??'unknown',
-        name:f.name??f.id??f.provider??'unknown',
-        message:f.message,
-      })),
-    }
-  }
+  const readCatalog=():Promise<Pick<ModelCatalogState,'groups'|'failures'>>=>readHostModelCatalog(remote,getRemoteService)
   const catalogLoaded=(next:Pick<ModelCatalogState,'groups'|'failures'>)=>setCatalog({...next,status:'ready',error:null})
   const catalogFailed=(cause:unknown)=>setCatalog(current=>({...current,status:'error',error:message(cause)}))
   const loadCatalog=()=>{
@@ -1281,12 +1267,13 @@ export function apply(ctx: ClientContext): void {
   }
   const VERIFIER_TAB_KIND = 'llm-verifier'
   const VERIFIER_TAB_ID = 'dsh-llm-verifier'
+  const getRemoteService: RemoteCatalogServiceGetter = (name) => (typeof ctx.get === 'function' ? ctx.get(name) : undefined)
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: 'llm-verifier',
     order: 35,
     label: 'LLM Verifier',
-    inject: () => ({ remote }),
+    inject: () => ({ remote, getRemoteService }),
   }, VerifierSettings as never))
   ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
     name: 'settings.section.icon',

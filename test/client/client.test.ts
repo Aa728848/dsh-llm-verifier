@@ -310,16 +310,26 @@ describe('DSH client slot assembly', () => {
     vi.doMock('@deepseek-ai/dsh-client-ui-model-selection/client', () => ({ apply: undefined }))
     const clientModule = await import('../../src/client/view/client.tsx')
     const injectedSlots: string[] = []
-    const registered: Array<{ name: string; id?: string; key?: string }> = []
+    const registered: Array<{ name: string; id?: string; key?: string; inject?: () => Record<string, unknown> }> = []
+    const modelsCatalog = vi.fn(async () => ({ ok: true, value: { groups: [], failures: [] }, error: { message: '' } }))
+    const modelsService = { catalog: modelsCatalog }
     const mockCtx = {
-      get: (service: string) => service === 'connection' ? { rpc: { call: vi.fn() } } : undefined,
-      remote: { settings: { describe: vi.fn(), update: vi.fn() }, session: { modelCatalog: vi.fn() } },
+      get: (service: string) => {
+        if (service === 'connection') return { rpc: { call: vi.fn() } }
+        if (service === 'remote.models') return modelsService
+        return undefined
+      },
+      remote: {
+        settings: { describe: vi.fn(), update: vi.fn() },
+        get models(): never { throw new Error('cannot get property "remote.models" without inject') },
+        session: {},
+      },
       effect: vi.fn(),
       on: vi.fn(),
       inject: vi.fn(),
       slots: {
         inject: (name: string, register: () => unknown) => { injectedSlots.push(name); register() },
-        register: (descriptor: { name: string; id?: string; key?: string }) => { registered.push(descriptor); return () => {} },
+        register: (descriptor: { name: string; id?: string; key?: string; inject?: () => Record<string, unknown> }) => { registered.push(descriptor); return () => {} },
       },
     }
     clientModule.apply(mockCtx as never)
@@ -334,6 +344,13 @@ describe('DSH client slot assembly', () => {
       expect.objectContaining({ name: 'settings.section.icon', id: 'llm-verifier' }),
       expect.objectContaining({ name: 'conversation.view', id: 'llm-verifier-statistics' }),
     ]))
+    const settingsReg = registered.find(entry => entry.name === 'settings.section' && entry.id === 'llm-verifier')
+    const settingsProps = settingsReg?.inject?.() as { remote: unknown; getRemoteService?: (name: 'remote.models' | 'remote.session') => unknown }
+    expect(settingsProps?.getRemoteService?.('remote.models')).toBe(modelsService)
+    expect(settingsProps?.getRemoteService?.('remote.session')).toBeUndefined()
+    const { readHostModelCatalog } = await import('../../src/client/model/client-native-model.ts')
+    await expect(readHostModelCatalog(settingsProps.remote as never, settingsProps.getRemoteService)).resolves.toEqual({ groups: [], failures: [] })
+    expect(modelsCatalog).toHaveBeenCalledOnce()
     for (const removed of ['conversation.input.dock', 'conversation.session.panel.section', 'conversation.input.model.options', 'conversation.input.model.pane']) {
       expect(injectedSlots).not.toContain(removed)
     }

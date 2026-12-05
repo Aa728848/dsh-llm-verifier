@@ -19,6 +19,7 @@
 | 图标导出名（尺寸后缀 → 笔画后缀） | `client/view/client.tsx` 顶部按名探测 |
 | `dsh-claude-style` 的可选外部选择器、DSH 原生选择器与旧控件 | `client/view/host-model-select.tsx` 按能力探测，共用同一受控目录 |
 | DSH 原生模型选择器未从包入口导出，旧宿主又可能缺少其注册形态；新列表子插槽省略 `options`，keyed 详情子插槽传入 `entryKey`；0.2.3-alpha.3+ 要求标准 Hook `useMobile` / `useDocumentPortal`（设置页亦优先读 `useMediaQuery`） | `client/model/client-native-model.ts` 的 `captureNativeModelSelect()` / `renderNativeModelSlot()` / `resolveNativeModelHooks()` / `fallbackUseMediaQuery()`；缺失时降级兜底或退回旧控件 |
+| 模型目录 Remote 命名空间（0.2.3-alpha.4+ `remote.models.catalog()` 与旧 `remote.session.modelCatalog()`；Cordis traceable proxy 对未在 `inject` 声明的 `remote.models` 直接抛错） | `client/model/client-native-model.ts` 的 `readHostModelCatalog()`：优先经 `ctx.get('remote.models')` 读取并调用 `catalog()`，缺失时回退 `remote.session.modelCatalog()`；活跃端点报错按 D3 直接抛出 |
 | 子代理会话分类（0.2.3-alpha.3+ 侧栏对话 `origin: 'side'` 亦携带 `parentSession`） | `routing/auto.ts` 的 `isSubagentSession()`：`origin` 存在时仅认 `'subagent'`，无 `origin` 时回退 `parentSession` |
 | 子代理委托工具实例名（`subagent` / `subagent_fork` / `subagent_oar` / `subagent_*`） | `routing/router.ts` 的 `isSubagentDelegationTool()` |
 | 具名子代理结算（`subagent/catalog` 映射与通知主语）及 `interrupt_agent` 参数（`agent` / `target` / `agent_id`） | `routing/auto.ts` 的 `hasPendingSubagents()` / `interruptAgentTarget()` |

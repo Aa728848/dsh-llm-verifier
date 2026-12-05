@@ -27,9 +27,6 @@
       "@deepseek-ai/dsh-client-ui-conversation/client": [
         "../deepseek-harness/packages/client/ui-conversation/lib/types/client/index.d.ts"
       ],
-      "@deepseek-ai/dsh-client-ui-session-panel/client": [
-        "../deepseek-harness/packages/client/ui-session-panel/lib/types/client/index.d.ts"
-      ],
       "@deepseek-ai/dsh-client-ui-model-selection/client": [
         "../deepseek-harness/packages/client/ui-model-selection/lib/types/client/index.d.ts"
       ],
@@ -54,9 +51,6 @@
       "@deepseek-ai/dsh-client-ui-slots/client": [
         "../deepseek-harness/packages/client/ui-slots/lib/types/client/index.d.ts"
       ],
-      "@deepseek-ai/dsh-compaction-basic": [
-        "../deepseek-harness/packages/compaction/compaction-basic/lib/types/index.d.ts"
-      ],
       "@deepseek-ai/dsh-credentials": [
         "../deepseek-harness/packages/credentials/credentials/lib/types/index.d.ts"
       ],
@@ -66,11 +60,20 @@
       "@deepseek-ai/dsh-session": [
         "../deepseek-harness/packages/core/session/lib/types/index.d.ts"
       ],
+      "@deepseek-ai/dsh-session-data": [
+        "../deepseek-harness/packages/core/session-data/lib/types/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-session-store": [
+        "../deepseek-harness/packages/core/session-store/lib/types/index.d.ts"
+      ],
       "@deepseek-ai/dsh-settings": [
         "../deepseek-harness/packages/settings/settings/lib/types/index.d.ts"
       ],
       "@deepseek-ai/dsh-tools": [
         "../deepseek-harness/packages/core/tools/lib/types/index.d.ts"
+      ],
+      "@deepseek-ai/schemastery": [
+        "../deepseek-harness/vendor/schemastery/lib/types/index.d.ts"
       ]
     }
   }

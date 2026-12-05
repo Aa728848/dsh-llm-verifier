@@ -4,6 +4,7 @@ import {
   captureNativeModelSelect,
   createModelDirectory,
   fallbackUseMediaQuery,
+  readHostModelCatalog,
   renderNativeModelSlot,
   resolveModelBadgeText,
   resolveNativeModelHooks,
@@ -105,5 +106,89 @@ describe('native model directory adapter', () => {
     expect(fromFallback.useDocumentPortal).toBe(fallbackPortal)
 
     expect(fallbackUseMediaQuery('(prefers-reduced-motion: reduce)')).toBe(false)
+  })
+})
+
+describe('host model catalog reader (D12)', () => {
+  it('prefers remote.models.catalog() via ctx.get() on DSH 0.2.3-alpha.4+ even when remote.models throws on undeclared inject', async () => {
+    const groups = [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }] }]
+    const modelsService = {
+      tag: 'models-this',
+      catalog: vi.fn(async function (this: { tag: string }) {
+        expect(this.tag).toBe('models-this')
+        return {
+          ok: true,
+          value: {
+            groups,
+            failures: [
+              { id: 'p1', name: 'Provider 1', message: 'timeout' },
+              { provider: 'p2', message: 'no key' },
+              { message: 'unknown failure' },
+            ],
+          },
+          error: { message: '' },
+        }
+      }),
+    }
+    const legacyCatalog = vi.fn()
+    const remote = {
+      get models(): never {
+        throw new Error('cannot get property "remote.models" without inject')
+      },
+      session: { modelCatalog: legacyCatalog },
+    }
+    const result = await readHostModelCatalog(remote, name => (name === 'remote.models' ? modelsService : undefined))
+    expect(modelsService.catalog).toHaveBeenCalledOnce()
+    expect(legacyCatalog).not.toHaveBeenCalled()
+    expect(result.groups).toEqual(groups)
+    expect(result.failures).toEqual([
+      { id: 'p1', name: 'Provider 1', message: 'timeout' },
+      { id: 'p2', name: 'p2', message: 'no key' },
+      { id: 'unknown', name: 'unknown', message: 'unknown failure' },
+    ])
+  })
+
+  it('reads direct remote.models.catalog() when no service getter is provided', async () => {
+    const catalog = vi.fn(async () => ({ ok: true, value: { groups: [], failures: [] }, error: { message: '' } }))
+    const result = await readHostModelCatalog({ models: { catalog } })
+    expect(catalog).toHaveBeenCalledOnce()
+    expect(result).toEqual({ groups: [], failures: [] })
+  })
+
+  it('falls back to remote.session.modelCatalog() on pre-0.2.3-alpha.4 hosts with receiver preserved', async () => {
+    const sessionService = {
+      tag: 'session-this',
+      modelCatalog: vi.fn(async function (this: { tag: string }) {
+        expect(this.tag).toBe('session-this')
+        return { ok: true, value: { groups: [], failures: [] }, error: { message: '' } }
+      }),
+    }
+    const remote = {
+      get models(): never {
+        throw new Error('cannot get property "remote.models" without inject')
+      },
+      session: sessionService,
+    }
+    const result = await readHostModelCatalog(remote, () => undefined)
+    expect(sessionService.modelCatalog).toHaveBeenCalledOnce()
+    expect(result).toEqual({ groups: [], failures: [] })
+  })
+
+  it('fails closed when remote.models.catalog() returns an error instead of falling back to remote.session', async () => {
+    const legacyCatalog = vi.fn()
+    const catalog = vi.fn(async () => ({
+      ok: false,
+      value: { groups: [], failures: [] },
+      error: { code: 'models/provider-models-unavailable', message: 'provider has no available models' },
+    }))
+    await expect(readHostModelCatalog({ models: { catalog }, session: { modelCatalog: legacyCatalog } }))
+      .rejects.toThrow('provider has no available models')
+    expect(catalog).toHaveBeenCalledOnce()
+    expect(legacyCatalog).not.toHaveBeenCalled()
+  })
+
+  it('throws when neither model catalog endpoint is mounted', async () => {
+    await expect(readHostModelCatalog({})).rejects.toThrow(/catalog endpoint is unavailable/i)
+    await expect(readHostModelCatalog({ session: {} }, () => { throw new Error('boom') })).rejects.toThrow(/catalog endpoint is unavailable/i)
   })
 })

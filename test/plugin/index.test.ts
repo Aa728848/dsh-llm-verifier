@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { apply } from '../../src/plugin/index.ts'
 
 function assemble(config: Record<string, unknown> = {}) {
-  const tools = new Map<string, { description?: string; output?: { schema?: { properties?: Record<string, unknown> } } }>()
+  const tools = new Map<string, { description?: string; environment?: string; output?: { schema?: { properties?: Record<string, unknown> } } }>()
   const hooks = new Map<string, unknown>()
   const rpc = new Map<string, unknown>()
   const ctx = {
@@ -27,6 +27,9 @@ describe('plugin assembly - manual only', () => {
   it('registers exactly the four explicit review tools', () => {
     const { tools } = assemble({ provider: 'deepseek-official', model: 'deepseek-flash' })
     expect([...tools.keys()].sort()).toEqual(['verifier_compare', 'verifier_current_session', 'verifier_select', 'verifier_track'])
+    for (const [name, definition] of tools) {
+      expect(definition.environment, name).toBe('independent')
+    }
     expect(tools.get('verifier_current_session')?.description).not.toMatch(/smart|strict|automatic/i)
   })
 
