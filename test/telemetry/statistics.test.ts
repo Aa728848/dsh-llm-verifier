@@ -267,7 +267,7 @@ describe('StatisticsStore', () => {
         score: 0.95,
         baselineScore: 0.2,
         winner: 'A',
-        threshold: 0.8,
+        threshold: 0.65,
       },
     })
     expect(record.verdict).toEqual({
@@ -276,7 +276,7 @@ describe('StatisticsStore', () => {
       score: 0.95,
       baselineScore: 0.2,
       winner: 'A',
-      threshold: 0.8,
+      threshold: 0.65,
     })
 
     const freshStore = new StatisticsStore(file)
@@ -287,7 +287,7 @@ describe('StatisticsStore', () => {
       score: 0.95,
       baselineScore: 0.2,
       winner: 'A',
-      threshold: 0.8,
+      threshold: 0.65,
     })
   })
 
@@ -378,7 +378,7 @@ describe('StatisticsStore', () => {
   })
 
   it('summarizes every tool verdict from its own result shape', () => {
-    const thresholds: VerdictThresholds = { autoVerifyThreshold: 0.65, autoTrackCompletionThreshold: 0.8 }
+    const thresholds: VerdictThresholds = { acceptanceThreshold: 0.65 }
     // Route classification reports no score at all.
     expect(summarizeVerdict('verifier_route_classify', { kind: 'none' }, 'semantic', thresholds)).toEqual({ phase: 'semantic', outcome: 'classified' })
     // Select reports the ranked winner's score.
@@ -389,12 +389,12 @@ describe('StatisticsStore', () => {
     // Track reports the newest checkpoint (not the historical minimum) plus the curve.
     expect(summarizeVerdict('verifier_track', { scores: [0, 0.10526315789473684, 0.7894736842105262] }, 'track', thresholds)).toEqual({
       phase: 'track',
-      outcome: 'below-threshold',
+      outcome: 'passed',
       score: 0.7894736842105262,
       scores: [0, 0.10526315789473684, 0.7894736842105262],
-      threshold: 0.8,
+      threshold: 0.65,
     })
-    expect(summarizeVerdict('verifier_track', { scores: [0.9] }, 'track', thresholds)).toEqual({ phase: 'track', outcome: 'passed', score: 0.9, threshold: 0.8 })
+    expect(summarizeVerdict('verifier_track', { scores: [0.9] }, 'track', thresholds)).toEqual({ phase: 'track', outcome: 'passed', score: 0.9, threshold: 0.65 })
     // A session acceptance is a GATE-shaped verdict, not a select ranking: score/baselineScore
     // and the per-criterion rows come from the same empty-work comparison the gate runs, and a
     // per-criterion `score` must survive (the compare-shaped `scoreA` is accepted too).
@@ -416,7 +416,7 @@ describe('StatisticsStore', () => {
   })
 
   it('reports the winning side of a comparison instead of the loser under a threshold', () => {
-    const thresholds: VerdictThresholds = { autoVerifyThreshold: 0.65, autoTrackCompletionThreshold: 0.8 }
+    const thresholds: VerdictThresholds = { acceptanceThreshold: 0.65 }
     // Regression: a comparison has no threshold, so "below-threshold" used to describe
     // candidate A's (the loser's) score as a failure of the comparison itself.
     expect(summarizeVerdict('verifier_compare', { scoreA: 0.2, scoreB: 0.9, winner: 'B' }, 'compare', thresholds)).toEqual({ phase: 'compare', outcome: 'compared', score: 0.9, scoreB: 0.9, winner: 'B' })
@@ -472,7 +472,7 @@ describe('StatisticsStore', () => {
         // The newest checkpoint drives the outcome; the whole curve explains it.
         score: 0.7894736842105262,
         scores: [0, Number.NaN, Number.POSITIVE_INFINITY, 0.7894736842105262],
-        threshold: 0.8,
+        threshold: 0.65,
       },
     })
     expect(record.verdict?.score).toBe(0.7894736842105262)
@@ -489,7 +489,7 @@ describe('StatisticsStore', () => {
     const scores = Array.from({ length: 70 }, (_, index) => index / 100)
     const record = await store.record({
       toolName: 'verifier_track', startedAt: 100, finishedAt: 200, success: true, provider: 'p', model: 'm', stats: stats(),
-      verdict: { phase: 'track', outcome: 'below-threshold', score: 0.69, scores, threshold: 0.8 },
+      verdict: { phase: 'track', outcome: 'below-threshold', score: 0.69, scores, threshold: 0.65 },
     })
     expect(record.verdict?.scores).toHaveLength(64)
     expect(record.verdict?.scores?.at(-1)).toBe(0.63)

@@ -38,8 +38,7 @@ const MAX_VERDICT_CRITERIA = 16
 
 /** Thresholds the verdict summary needs; plain values keep the mapping a pure function. */
 export interface VerdictThresholds {
-  autoVerifyThreshold: number
-  autoTrackCompletionThreshold: number
+  acceptanceThreshold: number
 }
 
 /**
@@ -79,7 +78,7 @@ export function summarizeVerdict(toolName: VerifierToolName, value: unknown, pha
     // track look like a 0% failure on the dashboard, because the first checkpoint of
     // a task is always the untouched plan.
     const latest = scores.length > 0 ? scores[scores.length - 1] : undefined
-    const threshold = thresholds.autoTrackCompletionThreshold
+    const threshold = thresholds.acceptanceThreshold
     return {
       phase,
       outcome: latest !== undefined && latest >= threshold ? 'passed' : 'below-threshold',
@@ -126,7 +125,7 @@ function acceptanceVerdict(row: Record<string, unknown>, phase: string, threshol
   // `score` is the run's own score and `baselineScore` the empty-work baseline it has to beat.
   const score = numberAt('score') ?? numberAt('scoreA')
   const baselineScore = numberAt('baselineScore')
-  const threshold = thresholds.autoVerifyThreshold
+  const threshold = thresholds.acceptanceThreshold
   const criteria = Array.isArray(row.criteria)
     ? (row.criteria as unknown[])
         .map(entry => (typeof entry === 'object' && entry !== null ? entry as Record<string, unknown> : {}))

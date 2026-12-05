@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { automaticFeedback } from '../../src/routing/auto.ts'
 import {CRITERIA_PRESETS, DEFAULT_CRITERIA, DEFAULT_GROUND_TRUTH_NOTE, EMPTY_WORK_BASELINE, accumulatePairs, bradleyTerry, buildPairwisePrompt, buildProgressPrompt, evidenceNonce, extractProgressScore, extractScore, MAX_DIAGNOSTIC_CHARS, PROCESS_CRITERIA, PROPOSAL_CRITERIA, parseCriteriaMarkdown, parseDiagnostics, renderDiagnostics, pivotRoundPairs, rankScores, renderDelimitedBlock, ringCycle, slugCriterionId, swapDiagnosticEvidence, topPivots} from '../../src/scoring/core.ts'
 
 function completion(text: string, tokens: string[] = [], positions: Array<Array<{ token: string; logprob: number }>> = []) {
@@ -279,17 +278,6 @@ describe('judge findings', () => {
     expect(swapDiagnosticEvidence({ criterion: 'A', evidence: 'TASK', finding: 'x' }).evidence).toBe('TASK')
   })
 
-  it('states that nothing was located rather than inventing a cause', () => {
-    const failed = [{ id: 'a', name: 'A', score: 0.1 }]
-    const quiet = automaticFeedback(0.1, 0, 'A', 0.65, failed, undefined, 1, [])
-    expect(quiet).toContain('did not report any located finding')
-    const located = automaticFeedback(0.1, 0, 'A', 0.65, failed, undefined, 1, [{ criterion: 'A', evidence: 'A', finding: 'the header is never validated' }])
-    expect(located).toContain('Located findings from the judge')
-    expect(located).toContain('[A] (evidence: A) the header is never validated')
-    expect(located).not.toContain('did not report any located finding')
-    // A verdict with no failing criterion says nothing about location at all.
-    expect(automaticFeedback(0.1, 0, 'A', 0.65, [], undefined, 1, [])).not.toContain('located finding')
-  })
 })
 
 describe('review stage framing', () => {
@@ -404,4 +392,3 @@ describe('review stage framing', () => {
     expect(divergence).toBeGreaterThan(first.indexOf('<<<END_TASK:'))
   })
 })
-

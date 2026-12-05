@@ -11,6 +11,15 @@ export const zh = {
 
   // Section: Tools
   'section.tools': '工具',
+  'section.review': '验收与证据',
+  'field.acceptanceThreshold.title': '验收通过阈值',
+  'field.acceptanceThreshold.help': '显式验收中候选通过的最低得分。',
+  'field.evidenceMaxItemChars.title': '单项证据字符上限',
+  'field.evidenceMaxItemChars.help': '单条证据可发送的最大字符数。',
+  'field.evidenceMaxInputChars.title': '证据总字符上限',
+  'field.evidenceMaxInputChars.help': '一次显式复核可发送的证据总字符数，至少为单项上限的两倍。',
+  'field.workspaceEvidence.title': '接入真实文件改动证据',
+  'field.workspaceEvidence.help': '显式复核时附带宿主记录的真实文件改动。',
   'field.enabled.title': '启用 Verifier 工具',
   'field.enabled.helpOn': '允许 Agent 调用 Verifier 评审工具。',
   'field.enabled.helpOff': '停用所有 Verifier 评审工具。',
@@ -18,11 +27,6 @@ export const zh = {
 
   // Section: Automatic Verification
   'section.autoVerify': '自动验收',
-  'field.autoVerifyMode.title': '调用策略',
-  'field.autoVerifyMode.help': '控制自动复核的触发时机。',
-  'field.autoVerifyMode.manual': '手动',
-  'field.autoVerifyMode.smart': '智能',
-  'field.autoVerifyMode.strict': '严格',
   'field.criteriaPreset.title': '验收判据',
   'field.criteriaPreset.help': '选择复核与最终验收使用的评分标准。',
   'field.criteriaPreset.coding': '编码',
@@ -37,47 +41,6 @@ export const zh = {
   'field.criteriaPreset.sampleB': '（示例轨迹 B）已经改好了，应该没问题。',
   'field.criteriaFile.title': '判据文件',
   'field.criteriaFile.help': '自定义 Markdown 判据文件的路径。',
-  'field.autoRouteSemantic.title': '混合语义路由',
-  'field.autoRouteSemantic.help': '由裁判模型识别需要复核的候选或进度。',
-  'field.autoRouteMinConfidence.title': '语义路由置信度',
-  'field.autoRouteMinConfidence.help': '触发语义路由所需的最低置信度。',
-  'field.autoRouteMaxCandidates.title': '最多候选数',
-  'field.autoRouteMaxCandidates.help': '单次多方案优选最多比较的候选数。',
-  'field.autoRouteMaxPerTask.title': '每任务最多路由',
-  'field.autoRouteMaxPerTask.help': '单个任务允许的自动路由次数。',
-  'field.autoRouteMaxPerSession.title': '每会话最多路由',
-  'field.autoRouteMaxPerSession.help': '整个会话允许的自动路由次数。',
-  'field.autoTrackCompletionThreshold.title': '进度完成阈值',
-  'field.autoTrackCompletionThreshold.help': '判定任务进度已完成的最低得分。',
-  'field.autoRouteMaxItemChars.title': '单项证据字符上限',
-  'field.autoRouteMaxItemChars.help': '单个候选或步骤可发送的最大字符数。',
-  'field.autoRouteMaxInputChars.title': '路由证据总字符上限',
-  'field.autoRouteMaxInputChars.help': '单次路由可发送的证据总字符数。',
-  'field.autoMaxModelCallsPerTask.title': '每任务模型调用预算',
-  'field.autoMaxModelCallsPerTask.help': '单个任务中所有自动评审共享的调用上限。',
-  'field.autoMaxModelCallsPerSession.title': '每会话模型调用预算',
-  'field.autoMaxModelCallsPerSession.help': '整个会话中所有自动评审共享的调用上限。',
-  'field.autoVerifyThreshold.title': '通过阈值',
-  'field.autoVerifyThreshold.help': '通过最终验收的最低得分。',
-  'field.autoVerifyRepeats.title': '路由评估轮次',
-  'field.autoVerifyRepeats.help': '每项判据在方案对比中的评分轮数。',
-  'field.autoTrackRepeats.title': '进度跟踪轮次',
-  'field.autoTrackRepeats.help': '进度跟踪的评分轮数。',
-  'field.autoVerifyFinalRepeats.title': '最终验收轮次',
-  'field.autoVerifyFinalRepeats.help': '每项判据在最终验收中的评分轮数。',
-  'field.autoVerifyMinToolCalls.title': '智能模式最少工具调用',
-  'field.autoVerifyMinToolCalls.help': '智能模式触发验收所需的最少工具调用数。',
-  'field.autoVerifyMaxChars.title': '最大证据字符',
-  'field.autoVerifyMaxChars.help': '最终验收可发送的最近会话字符数。',
-  'field.autoVerifyMaxPerTask.title': '每任务最多验收',
-  'field.autoVerifyMaxPerTask.help': '单个任务允许的最终验收次数。',
-  'field.autoVerifyMaxPerSession.title': '每会话最多验收',
-  'field.autoVerifyMaxPerSession.help': '整个会话允许的最终验收次数。',
-  'field.autoVerify.warnNotice': '自动评审会将脱敏后的任务与执行证据发送给裁判模型。',
-  'field.autoVerify.flowSummary': '查看评审流程',
-  'field.autoVerify.flow': '自动评审按「多项优选 → 两项对比 → 进度跟踪 → 最终验收」顺序进行。进度或评分不足时会提示继续完善，验收未通过会要求修复后重新验证。',
-  'field.autoMaxModelCallsPerTask.warnBudget': '当前预算为 {current} 次，低于 {judges} 位裁判完整评审所需的 {required} 次。',
-  'field.autoMaxModelCallsPerSession.warnBudget': '当前预算为 {current} 次，低于 {judges} 位裁判完整评审所需的 {required} 次。',
 
   // Section: Judge Model
   'section.model': '裁判模型',
@@ -292,14 +255,6 @@ export const zh = {
   'models.empty': '暂无模型调用',
 
   // Chat chip for the automatic stages that give no other sign of life
-  'activity.route.classifying': '正在识别需要独立复核的对象…',
-  'activity.route.compare': '正在比较候选方案（约 {n} 次调用）…',
-  'activity.route.select': '正在为多个候选排名（约 {n} 次调用）…',
-  'activity.route.track': '正在复核任务进度（约 {n} 次调用）…',
-  'activity.final.accepting': '正在最终验收（约 {n} 次调用）…',
-  'activity.final.accepted': '最终验收通过',
-  'activity.final.rejected': '最终验收未通过',
-  'activity.thinking': '辅助思考中…',
 
   // Process selection (D9) chat chip: the reply is being buffered, so this is the only sign of life
   'process.generating': '正在过程选优：生成 {n} 份候选…',
@@ -316,54 +271,10 @@ export const zh = {
   'global.panelIntro': '跨会话全局统计、裁判模型效能大盘与任务验收总览。',
   'guide.verifier.title': 'Verifier 统计',
   'guide.verifier.desc': '大模型复核工具调用、耗时与成本统计',
-  'field.autoVerifyTeamTasks.title': '自动验收 Team 任务',
-  'field.autoVerifyTeamTasks.help': 'Team 任务状态变化时自动复核。',
-  'field.autoProcessSelection.title': '过程选优',
-  'field.autoProcessSelection.off': '关闭',
-  'field.autoProcessSelection.help': '控制主循环中生成并评判备选的时机。',
-  'field.autoProcessSelection.recovery': '恢复触发',
-  'field.autoProcessSelection.every-step': '每步选优',
-  'field.autoProcessSelection.everyStepWarning': '「每步选优」会为每个步骤生成 N-1 份备选并逐一评判，成本与延迟显著上升。强烈建议配置能返回 logprobs 的判官（DeepSeek 官方或兼容 logprobs 的 OpenAI 服务），否则显式标签通道的单字母抖动会被放大。',
   'field.maxProcessCyclesPerTask.title': '每任务选优周期上限',
   'field.maxProcessCyclesPerTask.help': '每步选优时，单个任务允许的选优周期数。',
-  'field.autoProcessFailureContext.title': '备选带上失败证据',
-  'field.autoProcessCandidates.title': '过程选优候选数',
-  'field.autoProcessCandidates.help': '每次过程选优生成的候选总数。',
-  'field.autoProcessAlternativeModel.title': '备选用另一个模型',
-  'field.autoProcessAlternativeModel.help': '用于生成备选的 provider/model 列表。',
-  'field.autoProcessFailureContext.help': '生成备选时附带最近失败的错误日志。',
-  'field.iotThinking.title': '辅助思考',
-  'field.iotThinking.help': '只对下方列出的主 Agent 供应商/模型生效；每个符合条件的推理块触发一次辅助调用，默认跟随主模型 low，不参与裁判与评分。',
-  'field.iotThinkingRoute.title': '辅助思考模型',
-  'field.iotThinkingRoute.help': '默认跟随生效线路：辅助调用与主请求同一供应商、同一模型、low 强度。也可固定为其他供应商的 DeepSeek 模型及推理强度，作用于所有生效线路。',
-  'field.iotThinkingRoute.providerAria': '辅助思考供应商',
-  'field.iotThinkingRoute.modelAria': '辅助思考模型',
-  'field.iotThinkingRoute.effortAria': '辅助思考推理强度',
-  'field.iotThinkingRoute.followRoute': '跟随生效线路',
-  'field.iotThinkingTargets.title': '生效线路与逐条覆盖',
-  'field.iotThinkingTargets.help': '只对列出的线路生效；列表为空则什么都不改写。未覆盖时沿用上面的辅助模型，再回落到线路自身。',
-  'field.iotThinkingTargets.add': '添加生效线路',
-  'field.iotThinkingTargets.remove': '删除',
-  'field.iotThinkingTargets.itemTitle': '生效线路 {index}',
-  'field.iotThinkingTargets.mainProviderAria': '线路 {index} 主供应商',
-  'field.iotThinkingTargets.mainModelAria': '线路 {index} 主模型（留空为全部）',
-  'field.iotThinkingTargets.rewriteProviderAria': '线路 {index} 辅助供应商（可选）',
-  'field.iotThinkingTargets.rewriteModelAria': '线路 {index} 辅助模型（可选）',
-  'field.iotThinkingTargets.rewriteEffortAria': '线路 {index} 辅助推理强度（可选）',
-  'field.iotThinkingTargets.duplicate': '线路 {provider} 已存在，请修改或删除重复行。',
-  'field.iotThinkingTargets.allModels': '全部模型',
-  'field.iotThinkingTargets.followGlobal': '跟随全局默认',
-  'field.iotThinkingTargets.empty': '当前没有生效线路，辅助思考不会作用于任何请求。',
-  'field.iotThinking.off': '关闭',
-  'field.iotThinking.compact': '精简',
-  'field.iotThinking.balanced': '均衡',
-  'field.iotThinking.full': '完整',
   'field.captureDecisions.title': '保存决策快照',
   'field.captureDecisions.help': '保存脱敏后的裁判提示词与原始回复。',
-  'field.autoVerifySubagents.title': '同时验收子 Agent',
-  'field.autoVerifySubagents.help': '对子 Agent 会话执行自动复核。',
-  'field.autoWorkspaceEvidence.title': '接入真实文件改动证据',
-  'field.autoWorkspaceEvidence.help': '验收时附带宿主记录的真实文件改动。',
 
   // Settings page: navigation, profiles, validation
   'section.routing': '自动路由与过程选优',
@@ -388,6 +299,7 @@ export const zh = {
   'settings.invalid.max': '不能大于 {max}',
   'settings.invalid.integer': '必须是整数',
   'settings.invalid.cacheDirRelative': '必须是话题目录内的相对路径，且不能包含 ..',
+  'settings.invalid.evidenceBudget': '证据总字符上限至少是单项上限的 {factor} 倍。',
   'settings.invalid.routeBudget': '至少要能放下 {factor} 个单项证据（≥ 单项上限 × {factor}）',
   'settings.invalid.altModelList': '半角逗号分隔，每一段都必须是 provider/model',
   'settings.invalid.duplicateThinkingTarget': '生效线路 {provider} 已存在，请删除重复配置',
@@ -396,21 +308,12 @@ export const zh = {
   'settings.fieldReset': '恢复默认',
   'settings.fieldChanged': '已改',
   'settings.recommend': '按当前裁判数填入推荐值',
-  'settings.profile.title': '快速配置',
-  'settings.profile.hint': '应用一组策略与预算；保留模型、判据和运行设置。',
-  'settings.profile.custom': '自定义',
-  'settings.profile.balanced': '平衡',
-  'settings.profile.strict': '严格',
-  'settings.profile.frugal': '节省',
-  'settings.profile.toolsOnly': '仅工具',
-  'settings.summary.line': '当前：{mode} · {preset} · 阈值 {threshold} · {judges} · 最坏 {task} 次/任务、{session} 次/会话',
   'settings.summary.manual': '当前：手动模式 — 只提供工具，不做自动路由与验收。',
   'settings.summary.judges': '{count} 位裁判',
   'settings.summary.on': '已启用',
   'settings.summary.off': '已关闭',
   'settings.summary.manualShort': '手动（仅工具）',
-  'settings.summary.mode': '{mode} · {preset} · 阈值 {threshold}',
-  'settings.summary.routing': '语义路由{state} · 路由 {task}/{session} · 选优 {selection} · 辅助思考 {iot}',
+  'settings.summary.review': '阈值 {threshold} · 单项 {item} · 总量 {input}',
   'settings.summary.budgets': '任务 {task} · 会话 {session}',
   'settings.summary.storage': '快照{state} · 缓存 {entries}',
   'settings.summary.execution': '并发 {concurrency} · 超时 {timeout} ms',
@@ -466,6 +369,15 @@ export const en: I18nDict = {
 
   // Section: Tools
   'section.tools': 'Tools',
+  'section.review': 'Review & evidence',
+  'field.acceptanceThreshold.title': 'Acceptance Threshold',
+  'field.acceptanceThreshold.help': 'Minimum score a candidate needs to pass an explicit review.',
+  'field.evidenceMaxItemChars.title': 'Max Chars per Evidence Item',
+  'field.evidenceMaxItemChars.help': 'Maximum characters sent for one evidence item.',
+  'field.evidenceMaxInputChars.title': 'Max Total Evidence Chars',
+  'field.evidenceMaxInputChars.help': 'Total evidence characters sent for one explicit review; at least twice the per-item cap.',
+  'field.workspaceEvidence.title': 'Attach real file-change evidence',
+  'field.workspaceEvidence.help': 'Include host-observed file changes in explicit reviews.',
   'field.enabled.title': 'Enable Verifier Tools',
   'field.enabled.helpOn': 'Allow the Agent to call Verifier review tools.',
   'field.enabled.helpOff': 'Disable all Verifier review tools.',
@@ -473,11 +385,6 @@ export const en: I18nDict = {
 
   // Section: Automatic Verification
   'section.autoVerify': 'Automatic Verification',
-  'field.autoVerifyMode.title': 'Invocation Policy',
-  'field.autoVerifyMode.help': 'Choose when automatic review runs.',
-  'field.autoVerifyMode.manual': 'Manual',
-  'field.autoVerifyMode.smart': 'Smart',
-  'field.autoVerifyMode.strict': 'Strict',
   'field.criteriaPreset.title': 'Acceptance Rubric',
   'field.criteriaPreset.help': 'Choose the scoring criteria for review and acceptance.',
   'field.criteriaPreset.coding': 'Coding',
@@ -492,47 +399,6 @@ export const en: I18nDict = {
   'field.criteriaPreset.sampleB': '(sample trajectory B) Already fixed it, should be fine.',
   'field.criteriaFile.title': 'Criteria File',
   'field.criteriaFile.help': 'Path to a custom Markdown rubric file.',
-  'field.autoRouteSemantic.title': 'Hybrid Semantic Routing',
-  'field.autoRouteSemantic.help': 'Let the judge identify candidates or progress to review.',
-  'field.autoRouteMinConfidence.title': 'Semantic Route Confidence',
-  'field.autoRouteMinConfidence.help': 'Minimum confidence required for semantic routing.',
-  'field.autoRouteMaxCandidates.title': 'Max Candidates',
-  'field.autoRouteMaxCandidates.help': 'Maximum candidates compared in one selection.',
-  'field.autoRouteMaxPerTask.title': 'Max Routes per Task',
-  'field.autoRouteMaxPerTask.help': 'Automatic routes allowed in one task.',
-  'field.autoRouteMaxPerSession.title': 'Max Routes per Session',
-  'field.autoRouteMaxPerSession.help': 'Automatic routes allowed in one session.',
-  'field.autoTrackCompletionThreshold.title': 'Progress Completion Threshold',
-  'field.autoTrackCompletionThreshold.help': 'Minimum score for completed task progress.',
-  'field.autoRouteMaxItemChars.title': 'Max Chars per Route Item',
-  'field.autoRouteMaxItemChars.help': 'Maximum characters sent for one candidate or step.',
-  'field.autoRouteMaxInputChars.title': 'Total Route Input Chars Cap',
-  'field.autoRouteMaxInputChars.help': 'Total evidence characters sent in one route.',
-  'field.autoMaxModelCallsPerTask.title': 'Model Call Budget per Task',
-  'field.autoMaxModelCallsPerTask.help': 'Call limit shared by automatic reviews in one task.',
-  'field.autoMaxModelCallsPerSession.title': 'Model Call Budget per Session',
-  'field.autoMaxModelCallsPerSession.help': 'Call limit shared by automatic reviews in one session.',
-  'field.autoVerifyRepeats.title': 'Routing Repeats',
-  'field.autoVerifyRepeats.help': 'Scoring rounds per criterion in candidate comparison.',
-  'field.autoTrackRepeats.title': 'Progress Repeats',
-  'field.autoTrackRepeats.help': 'Scoring rounds for progress tracking.',
-  'field.autoVerifyFinalRepeats.title': 'Final Acceptance Repeats',
-  'field.autoVerifyFinalRepeats.help': 'Scoring rounds per criterion in final acceptance.',
-  'field.autoVerifyThreshold.title': 'Pass Threshold',
-  'field.autoVerifyThreshold.help': 'Minimum score for final acceptance.',
-  'field.autoVerifyMinToolCalls.title': 'Min Tool Calls (Smart Mode)',
-  'field.autoVerifyMinToolCalls.help': 'Tool calls required before smart acceptance runs.',
-  'field.autoVerifyMaxChars.title': 'Max Evidence Characters',
-  'field.autoVerifyMaxChars.help': 'Recent session characters sent for final acceptance.',
-  'field.autoVerifyMaxPerTask.title': 'Max Verifications per Task',
-  'field.autoVerifyMaxPerTask.help': 'Final acceptance attempts allowed in one task.',
-  'field.autoVerifyMaxPerSession.title': 'Max Verifications per Session',
-  'field.autoVerifyMaxPerSession.help': 'Final acceptance attempts allowed in one session.',
-  'field.autoVerify.warnNotice': 'Automatic review sends sanitized task and execution evidence to the judge.',
-  'field.autoVerify.flowSummary': 'View the review process',
-  'field.autoVerify.flow': 'Automatic review runs candidate selection → comparison → progress tracking → final acceptance. Insufficient progress prompts continuation; failed acceptance requires remediation and another review.',
-  'field.autoMaxModelCallsPerTask.warnBudget': 'The current limit is {current} calls; a full review with {judges} judge(s) needs {required}.',
-  'field.autoMaxModelCallsPerSession.warnBudget': 'The current limit is {current} calls; a full review with {judges} judge(s) needs {required}.',
 
   // Section: Judge Model
   'section.model': 'Judge Model',
@@ -747,14 +613,6 @@ export const en: I18nDict = {
   'models.empty': 'No model calls',
 
   // Chat chip for the automatic stages that give no other sign of life
-  'activity.route.classifying': 'Identifying what needs independent review…',
-  'activity.route.compare': 'Comparing the candidate replies (about {n} calls)…',
-  'activity.route.select': 'Ranking the candidate set (about {n} calls)…',
-  'activity.route.track': 'Reviewing task progress (about {n} calls)…',
-  'activity.final.accepting': 'Running the final acceptance (about {n} calls)…',
-  'activity.final.accepted': 'Final acceptance passed',
-  'activity.final.rejected': 'Final acceptance did not pass',
-  'activity.thinking': 'Auxiliary thinking…',
 
   // Process selection (D9) chat chip: the reply is being buffered, so this is the only sign of life
   'process.generating': 'Selecting the best reply: generating {n} candidates…',
@@ -771,54 +629,10 @@ export const en: I18nDict = {
   'global.panelIntro': 'Cross-session statistics, judge model metrics, and task acceptance overview.',
   'guide.verifier.title': 'Verifier Stats',
   'guide.verifier.desc': 'LLM verifier tool calls, duration and cost statistics',
-  'field.autoVerifyTeamTasks.title': 'Verify Team Tasks',
-  'field.autoVerifyTeamTasks.help': 'Review Team tasks automatically when their status changes.',
-  'field.autoProcessSelection.title': 'Process Selection',
-  'field.autoProcessSelection.help': 'Choose when the main loop generates and judges alternatives.',
-  'field.autoProcessSelection.off': 'Off',
-  'field.autoProcessSelection.recovery': 'Recovery trigger',
-  'field.autoProcessSelection.every-step': 'Every step',
-  'field.autoProcessSelection.everyStepWarning': '"Every step" generates N-1 alternatives and judges every one of them on each step, so cost and latency rise sharply. Configure a judge that returns logprobs (DeepSeek official, or an OpenAI-compatible logprobs service): otherwise the single-letter jitter of the explicit-tag channel is amplified.',
   'field.maxProcessCyclesPerTask.title': 'Process cycles per task',
   'field.maxProcessCyclesPerTask.help': 'Process-selection cycles allowed per task in Every-step mode.',
-  'field.autoProcessFailureContext.title': 'Give the alternative the failure evidence',
-  'field.autoProcessCandidates.title': 'Process-selection candidates',
-  'field.autoProcessCandidates.help': 'Total candidates generated in each selection cycle.',
-  'field.autoProcessAlternativeModel.title': 'Generate the alternative with another model',
-  'field.autoProcessAlternativeModel.help': 'A provider/model list used to generate alternatives.',
-  'field.autoProcessFailureContext.help': 'Attach recent failure logs when generating alternatives.',
-  'field.iotThinking.title': 'Auxiliary Thinking',
-  'field.iotThinking.help': 'Applies only to the main Agent providers/models listed below. Each eligible reasoning block triggers one auxiliary call, following the main model at low effort by default; it does not participate in judging or scoring.',
-  'field.iotThinkingRoute.title': 'Auxiliary-thinking model',
-  'field.iotThinkingRoute.help': 'Follows the enabled route by default: the auxiliary call uses the main request’s provider, model, and low effort. You can pin another provider’s DeepSeek model and effort here instead, for every enabled route.',
-  'field.iotThinkingRoute.providerAria': 'Auxiliary-thinking provider',
-  'field.iotThinkingRoute.modelAria': 'Auxiliary-thinking model',
-  'field.iotThinkingRoute.effortAria': 'Auxiliary-thinking reasoning effort',
-  'field.iotThinkingRoute.followRoute': 'Follow the enabled route',
-  'field.iotThinkingTargets.title': 'Enabled routes and per-route overrides',
-  'field.iotThinkingTargets.help': 'Applies only to the routes listed here; an empty list rewrites nothing. Unset overrides fall back to the auxiliary model above, then to the route itself.',
-  'field.iotThinkingTargets.add': 'Add enabled route',
-  'field.iotThinkingTargets.remove': 'Remove',
-  'field.iotThinkingTargets.itemTitle': 'Enabled route {index}',
-  'field.iotThinkingTargets.mainProviderAria': 'Route {index} main provider',
-  'field.iotThinkingTargets.mainModelAria': 'Route {index} main model (empty for all)',
-  'field.iotThinkingTargets.rewriteProviderAria': 'Route {index} auxiliary provider (optional)',
-  'field.iotThinkingTargets.rewriteModelAria': 'Route {index} auxiliary model (optional)',
-  'field.iotThinkingTargets.rewriteEffortAria': 'Route {index} auxiliary effort (optional)',
-  'field.iotThinkingTargets.duplicate': 'Route {provider} already exists. Edit or remove the duplicate row.',
-  'field.iotThinkingTargets.allModels': 'All models',
-  'field.iotThinkingTargets.followGlobal': 'Follow global default',
-  'field.iotThinkingTargets.empty': 'No enabled route yet, so auxiliary thinking applies to no request.',
-  'field.iotThinking.off': 'Off',
-  'field.iotThinking.compact': 'Compact',
-  'field.iotThinking.balanced': 'Balanced',
-  'field.iotThinking.full': 'Full',
   'field.captureDecisions.title': 'Keep decision snapshots',
   'field.captureDecisions.help': 'Keep sanitized judge prompts and raw responses.',
-  'field.autoVerifySubagents.title': 'Verify Subagent Sessions',
-  'field.autoVerifySubagents.help': 'Run automatic review in subagent sessions.',
-  'field.autoWorkspaceEvidence.title': 'Attach real file-change evidence',
-  'field.autoWorkspaceEvidence.help': 'Include host-observed file changes in acceptance evidence.',
 
   // Settings page: navigation, profiles, validation
   'section.routing': 'Routing & Process Selection',
@@ -843,6 +657,7 @@ export const en: I18nDict = {
   'settings.invalid.max': 'Must be at most {max}',
   'settings.invalid.integer': 'Must be an integer',
   'settings.invalid.cacheDirRelative': 'Must be a relative path inside the topic directory, without ".."',
+  'settings.invalid.evidenceBudget': 'The total evidence cap must be at least {factor} times the per-item cap.',
   'settings.invalid.routeBudget': 'Must fit at least {factor} route items (>= item limit x {factor})',
   'settings.invalid.altModelList': 'Comma-separated, and every entry must be provider/model',
   'settings.invalid.duplicateThinkingTarget': 'Enabled route {provider} already exists; remove the duplicate',
@@ -851,21 +666,12 @@ export const en: I18nDict = {
   'settings.fieldReset': 'Reset',
   'settings.fieldChanged': 'Changed',
   'settings.recommend': 'Fill the recommended floor for the current judge count',
-  'settings.profile.title': 'Quick configuration',
-  'settings.profile.hint': 'Apply a policy and budget set while keeping model, rubric, and runtime settings.',
-  'settings.profile.custom': 'Custom',
-  'settings.profile.balanced': 'Balanced',
-  'settings.profile.strict': 'Strict',
-  'settings.profile.frugal': 'Frugal',
-  'settings.profile.toolsOnly': 'Tools only',
-  'settings.summary.line': 'Currently: {mode} · {preset} · threshold {threshold} · {judges} · worst case {task} calls/task, {session}/session',
   'settings.summary.manual': 'Currently: manual mode — tools only, no automatic routing or acceptance.',
   'settings.summary.judges': '{count} judge(s)',
   'settings.summary.on': 'On',
   'settings.summary.off': 'Off',
   'settings.summary.manualShort': 'Manual (tools only)',
-  'settings.summary.mode': '{mode} · {preset} · threshold {threshold}',
-  'settings.summary.routing': 'Semantic routing {state} · routes {task}/{session} · selection {selection} · Auxiliary thinking {iot}',
+  'settings.summary.review': 'Threshold {threshold} · item {item} · input {input}',
   'settings.summary.budgets': 'Task {task} · session {session}',
   'settings.summary.storage': 'Snapshots {state} · cache {entries}',
   'settings.summary.execution': 'Concurrency {concurrency} · timeout {timeout} ms',
@@ -930,74 +736,6 @@ export const toolLabels: Record<'zh' | 'en', Record<string, string>> = {
 export function tFormat(template: string, params?: Record<string, string | number>): string {
   if (!params) return template
   return template.replace(/\{(\w+)\}/g, (match, key) => (key in params ? String(params[key]) : match))
-}
-
-/** The chat chip's wire shape (a subset of the server's `ActivityView`). */
-export interface ActivityChipView {
-  active?: { stage?: unknown; phase?: unknown; destination?: unknown; candidates?: unknown; expectedCalls?: unknown }
-  settled?: { stage?: unknown; outcome?: unknown }
-  /** The thinking bypass is withholding a reasoning block right now; its start is diagnostic only. */
-  thinking?: { startedAt?: unknown }
-}
-
-/** How the chip renders: a busy accent, a settled confirmation, or a failure note. */
-export type ActivityTone = 'busy' | 'ok' | 'error'
-
-/** A count that is safe to print, falling back to the given minimum for a missing/garbled value. */
-function activityCount(value: unknown, minimum: number): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(minimum, Math.floor(value)) : minimum
-}
-
-/**
- * Render the chat chip, or nothing when there is nothing to say.
- *
- * Pure on purpose (no React, no locale detection): both the chip and its regression tests read the
- * same mapping. Unknown enum values degrade to the least surprising copy — a newer host describing a
- * phase or a stage this build does not know must still show that work is happening, not disappear.
- * @param view - the server's activity view, or nothing.
- * @param t - the active dictionary.
- * @returns The tone and copy, or null to render no row at all.
- */
-export function verifierActivityText(
-  view: ActivityChipView | null | undefined,
-  t: I18nDict,
-): { tone: ActivityTone; text: string } | null {
-  const active = view?.active
-  if (active !== undefined && active !== null) {
-    if (active.stage === 'route') {
-      if (active.phase !== 'reviewing') return { tone: 'busy', text: t['activity.route.classifying'] }
-      const calls = activityCount(active.expectedCalls, 1)
-      if (active.destination === 'select') return { tone: 'busy', text: tFormat(t['activity.route.select'], { n: calls }) }
-      if (active.destination === 'track') return { tone: 'busy', text: tFormat(t['activity.route.track'], { n: calls }) }
-      return { tone: 'busy', text: tFormat(t['activity.route.compare'], { n: calls }) }
-    }
-    if (active.stage === 'final') {
-      return { tone: 'busy', text: tFormat(t['activity.final.accepting'], { n: activityCount(active.expectedCalls, 1) }) }
-    }
-    // Process selection: the reply is buffered, so this is the only sign of life it has.
-    const candidates = activityCount(active.candidates, 2)
-    return active.phase === 'comparing'
-      ? { tone: 'busy', text: tFormat(t['process.comparing'], { n: candidates }) }
-      : { tone: 'busy', text: tFormat(t['process.generating'], { n: candidates }) }
-  }
-  // The bypass's held block: it is happening NOW, so it outranks a cycle that already settled
-  // (a settled line lives 20s and can easily overlap the next block's hold).
-  if (view?.thinking !== undefined && view.thinking !== null) {
-    return { tone: 'busy', text: t['activity.thinking'] }
-  }
-  const settled = view?.settled
-  if (settled?.stage === 'final') {
-    if (settled.outcome === 'accepted') return { tone: 'ok', text: t['activity.final.accepted'] }
-    if (settled.outcome === 'rejected') return { tone: 'error', text: t['activity.final.rejected'] }
-    return null
-  }
-  switch (settled?.outcome) {
-    case 'replaced': return { tone: 'ok', text: t['process.replaced'] }
-    case 'kept': return { tone: 'ok', text: t['process.kept'] }
-    case 'same': return { tone: 'ok', text: t['process.same'] }
-    case 'failed': return { tone: 'error', text: t['process.failed'] }
-    default: return null
-  }
 }
 
 export function detectLanguage(): 'zh' | 'en' {
@@ -1101,9 +839,9 @@ export interface SectionForSaveOptions {
    * The two host write modes are not interchangeable. `settings.replace`
    * re-inherits every key the caller leaves out, so omitting a field *undoes*
    * its override. `settings.update` merges the patch into the stored section,
-   * where an omitted key simply keeps its old value — the stored
-   * `autoVerifyMode: 'strict'` survived every save of a draft that read
-   * 'smart', because 'smart' equalled the base and was therefore pruned.
+   * where an omitted key simply keeps its old value — a stored field survived
+   * every save of a draft whose value equalled the base, because that value was
+   * pruned before the patch was written.
    * A client that can only merge must pin every draft value instead.
    */
   reInheritBase?: boolean
@@ -1149,63 +887,8 @@ export function sectionForSave(
   return section
 }
 
-/**
- * Criteria per comparison the worst-case estimate assumes.
- *
- * All five built-in presets have three, which is what keeps the historical constants below
- * unchanged. A CUSTOM rubric file can have any number, and the engine reserves budget from the
- * real count (\`rubric.criteria.length\`), so a custom file with more criteria needs a larger
- * budget than a warning built on three would suggest — pass the count in when it is known.
- */
-export const WORST_CASE_CRITERIA_PER_COMPARISON = 3
-/** An eight-candidate select: 18 pairs (ring + pivot rounds) x criteria, one round (the per-pair orientation removes the slot bias). */
-export function worstCaseRouteCallsPerJudge(criteria = WORST_CASE_CRITERIA_PER_COMPARISON): number { return 18 * Math.max(1, criteria) }
-/** Final acceptance: criteria x the default two repeats (one per A/B position). */
-export function worstCaseFinalCallsPerJudge(criteria = WORST_CASE_CRITERIA_PER_COMPARISON, repeats = 2): number { return Math.max(1, criteria) * Math.max(1, repeats) }
-/** @deprecated Kept at the three-criteria value; prefer {@link worstCaseRouteCallsPerJudge}. */
-export const WORST_CASE_ROUTE_CALLS_PER_JUDGE = worstCaseRouteCallsPerJudge()
-/** @deprecated Kept at the three-criteria value; prefer {@link worstCaseFinalCallsPerJudge}. */
-export const WORST_CASE_FINAL_CALLS_PER_JUDGE = worstCaseFinalCallsPerJudge()
-export const WORST_CASE_TASK_PER_JUDGE = WORST_CASE_ROUTE_CALLS_PER_JUDGE + WORST_CASE_FINAL_CALLS_PER_JUDGE
-export const WORST_CASE_SESSION_PER_JUDGE = 160
-
 export function computeJudgeCount(extraJudgesCount: number): number {
   return 1 + Math.max(0, extraJudgesCount)
-}
-
-export function computeWorstCaseBudget(judgeCount: number, criteria = WORST_CASE_CRITERIA_PER_COMPARISON): {
-  worstCaseTask: number
-  worstCaseSession: number
-} {
-  const count = Math.max(1, judgeCount)
-  return {
-    worstCaseTask: count * (worstCaseRouteCallsPerJudge(criteria) + worstCaseFinalCallsPerJudge(criteria)),
-    worstCaseSession: count * WORST_CASE_SESSION_PER_JUDGE,
-  }
-}
-
-export interface BudgetWarningState {
-  judgeCount: number
-  worstCaseTask: number
-  worstCaseSession: number
-  warnTask: boolean
-  warnSession: boolean
-}
-
-export function evaluateBudgetWarning(
-  autoVerifyMode: string,
-  extraJudgesCount: number,
-  autoMaxModelCallsPerTask: number,
-  autoMaxModelCallsPerSession: number,
-  criteria = WORST_CASE_CRITERIA_PER_COMPARISON,
-): BudgetWarningState | null {
-  if (autoVerifyMode === 'manual') return null
-  const judgeCount = computeJudgeCount(extraJudgesCount)
-  const { worstCaseTask, worstCaseSession } = computeWorstCaseBudget(judgeCount, criteria)
-  const warnTask = autoMaxModelCallsPerTask < worstCaseTask
-  const warnSession = autoMaxModelCallsPerSession < worstCaseSession
-  if (!warnTask && !warnSession) return null
-  return { judgeCount, worstCaseTask, worstCaseSession, warnTask, warnSession }
 }
 
 export function isVerdictFailed(verdict?: VerdictSummary | null, success: boolean = true): boolean {
@@ -1271,4 +954,3 @@ export function formatVerdictDetails(
 
   return { outcomeText, phaseText, scoreText, checkpointsText, criteriaText, winnerText, isFailed }
 }
-

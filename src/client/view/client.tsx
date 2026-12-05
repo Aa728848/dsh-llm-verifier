@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
-import { Button, StateDot, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives'
 
 /**
@@ -26,18 +26,14 @@ import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives'
  */
 const hostIcons = uiPrimitives as unknown as Record<string, React.ComponentType<{ size?: number }> | undefined>
 const IconRefresh = hostIcons.IconRefreshOutlineRegular ?? hostIcons.IconRefreshOutline16 ?? (() => null)
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   zh, en, dictionaries, toolLabels, tFormat, useLanguage, detectLanguage,
   compact, money, duration, dateTime, type I18nDict,
   type VerdictSummary, resolveCacheDirOnSave, sameSettingValue, sectionForSave,
-  WORST_CASE_ROUTE_CALLS_PER_JUDGE, WORST_CASE_FINAL_CALLS_PER_JUDGE, WORST_CASE_TASK_PER_JUDGE, WORST_CASE_SESSION_PER_JUDGE, WORST_CASE_CRITERIA_PER_COMPARISON,
-  computeJudgeCount, computeWorstCaseBudget, type BudgetWarningState,
-  evaluateBudgetWarning, isVerdictFailed, formatPercentage, formatVerdictDetails,
-  verifierActivityText, type ActivityChipView,
+  computeJudgeCount, isVerdictFailed, formatPercentage, formatVerdictDetails,
 } from '../model/client-i18n.ts'
 import { CRITERIA_PRESETS, DEFAULT_GROUND_TRUTH_NOTE, buildPairwisePrompt } from '../../scoring/core.ts'
-import { IOT_THINKING_MODES, type IotThinkingMode } from '../../config/config.ts'
 import {
   type ExtraJudgeDraft,
   MAX_EXTRA_JUDGES,
@@ -48,7 +44,6 @@ import {
   removeExtraJudge,
   serializeExtraJudges,
 } from '../model/client-judges.ts'
-import { buildProcessCycles, type ProcessCycleTone } from '../model/client-process-cycles.ts'
 import { startSettingsPageLoad } from '../model/client-loading.ts'
 import {
   fallbackUseMediaQuery,
@@ -58,24 +53,16 @@ import {
   type NativeMediaQueryHook,
   type NativeMobileHook,
 } from '../model/client-native-model.ts'
-import { VERIFIER_ACTIVITY_POLL_MS, VerifierSessionMonitor } from '../model/client-session-store.ts'
-import { VerifierSettingsStore } from '../model/client-settings-store.ts'
 import { HostModelSelect } from './host-model-select.tsx'
-import { VerifierModelMenuOption, VerifierModelMenuPane, VERIFIER_MODEL_MENU_PANE_KEY } from './model-menu.tsx'
-import { VerifierSessionPanelActions, VerifierSessionPanelIndicator, VerifierSessionPanelSection } from './session-panel.tsx'
 import {
   FIELDS,
-  PROFILES,
   SECTIONS,
   SETTINGS_TABS,
   acceptsNumber,
-  activeProfile,
-  applyProfile,
   isFieldChanged,
   isFieldEnabled,
   issueMap,
   issueMessageKey,
-  recommendedBudgets,
   resetField,
   sectionSummary,
   renderTabSections,
@@ -85,7 +72,6 @@ import {
   type FieldIssue,
   type FieldSpec,
   type Format,
-  type ProfileId,
   type SettingsTabId,
   type Translate,
   type Values,
@@ -95,9 +81,8 @@ export type { Values } from '../model/client-fields.ts'
 
 export {
   zh, en, dictionaries, toolLabels, tFormat, useLanguage, detectLanguage, compact, money, duration, dateTime, type I18nDict,
-  type VerdictSummary, resolveCacheDirOnSave, sameSettingValue, sectionForSave, WORST_CASE_ROUTE_CALLS_PER_JUDGE, WORST_CASE_FINAL_CALLS_PER_JUDGE, WORST_CASE_TASK_PER_JUDGE, WORST_CASE_SESSION_PER_JUDGE,
-  computeJudgeCount, computeWorstCaseBudget, type BudgetWarningState, evaluateBudgetWarning, isVerdictFailed,
-  formatPercentage, formatVerdictDetails,
+  type VerdictSummary, resolveCacheDirOnSave, sameSettingValue, sectionForSave,
+  computeJudgeCount, isVerdictFailed, formatPercentage, formatVerdictDetails,
 }
 
 const NS = 'llm-verifier'
@@ -112,9 +97,7 @@ interface ModelCatalogState {
   error: string | null
 }
 export interface RunStats { calls: number; attempts: number; retries: number; inputTokens: number; cachedInputTokens: number; outputTokens: number; reasoningTokens: number; cacheHits: number; cacheMisses: number; estimatedCostUsd: number; topLogprobScores: number; explicitTagScores: number; usageIncomplete?: boolean; channelFallbacks?: number }
-/** S05-A routing-cycle observation, as persisted on the record (all fields optional/lenient). */
-export interface RouteObservationView { cycleId: string; trigger: string; stage: string; destination: string; attempt?: number; reservedCalls?: number; skipReason?: string; canceled?: boolean; usageIncomplete?: boolean; evidenceKept?: number; evidenceOmitted?: number; evidenceChars?: number; replayed?: string; generatedCalls?: number; judgeCalls?: number; sameCandidate?: boolean; alternativeAugmented?: boolean; alternativeModel?: string }
-export interface InvocationRecord { id: string; toolName: string; sessionId?: string; startedAt: number; finishedAt: number; durationMs: number; success: boolean; errorName?: string; errorMessage?: string; provider: string; model: string; stats: RunStats; verdict?: VerdictSummary; route?: RouteObservationView }
+export interface InvocationRecord { id: string; toolName: string; sessionId?: string; startedAt: number; finishedAt: number; durationMs: number; success: boolean; errorName?: string; errorMessage?: string; provider: string; model: string; stats: RunStats; verdict?: VerdictSummary }
 interface DailyStatistics { date: string; invocations: number; successes: number; failures: number; calls: number; tokens: number; estimatedCostUsd: number; byTool: Record<string, number> }
 interface ToolStatistics { toolName: string; invocations: number; successes: number; failures: number; successRate: number; averageDurationMs: number; calls: number; tokens: number; cacheHits: number; cacheMisses: number; estimatedCostUsd: number }
 interface ModelStatistics { provider: string; model: string; invocations: number; calls: number; tokens: number; estimatedCostUsd: number }
@@ -204,7 +187,6 @@ const sectionSummaryStyle: React.CSSProperties = { fontSize: 12, lineHeight: '18
 const badgeStyle: React.CSSProperties = { flex: '0 0 auto', padding: '0 6px', borderRadius: 999, fontSize: 11, lineHeight: '16px', color: 'var(--dsw-alias-label-tertiary)', border: '1px solid var(--dsw-alias-border-l2)' }
 const linkButton: React.CSSProperties = { border: 0, background: 'transparent', padding: 0, font: 'inherit', fontSize: 12, lineHeight: '18px', cursor: 'pointer', color: 'var(--dsw-alias-link)' }
 const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 24px', padding: '14px 0', borderBottom: '1px solid var(--dsw-alias-border-l2)' }
-const blockRow: React.CSSProperties = { ...row, flexDirection: 'column', alignItems: 'stretch', gap: 10 }
 const subRow: React.CSSProperties = { paddingTop: 6, borderBottom: '1px solid var(--dsw-alias-border-l2)' }
 const labelCell: React.CSSProperties = { flex: '1 1 200px', minWidth: 0 }
 const controlCell: React.CSSProperties = { flex: '0 1 280px', maxWidth: '100%', minWidth: 0, display: 'flex', justifyContent: 'flex-end' }
@@ -217,8 +199,6 @@ const unitStyle: React.CSSProperties = { flex: '0 0 auto', fontSize: 12, color: 
 const sliderStyle: React.CSSProperties = { width: '100%', margin: 0, accentColor: 'var(--dsw-alias-state-business-primary)' }
 const judgeCard: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, padding: 12, borderRadius: 12, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-specific-input-major)' }
 const judgeGrid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))', gap: 10 }
-const auxThinkingGrid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }
-const auxThinkingCard: React.CSSProperties = { ...judgeCard, gap: 10, padding: '10px 12px', minHeight: 44, boxSizing: 'border-box' }
 const judgeField: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }
 const judgeFieldLabel: React.CSSProperties = { color: 'var(--dsw-alias-label-tertiary)', fontSize: 12, lineHeight: '18px' }
 /** Every input and select shares one box, including the fields inside judge cards. */
@@ -232,13 +212,8 @@ const muted: React.CSSProperties = { color: 'var(--dsw-alias-label-tertiary)', f
 /** Chart palette rides the state aliases so bars and line stay legible in both themes. */
 const chartBarColor = 'var(--dsw-alias-state-business-primary)'
 const chartLineColor = 'var(--dsw-alias-state-warn-primary)'
-/**
- * Status chip tones; each one mixes its own state token, so a fill, a ring and its text move together.
- *
- * The process-cycle view model declares the same union locally (it must not import from this module),
- * so the two are kept structurally identical and `toneChip` accepts either name.
- */
-type StatusTone = ProcessCycleTone
+/** Status chip tones; each one mixes its own state token, so a fill, a ring and its text move together. */
+type StatusTone = 'pass' | 'warn' | 'error' | 'neutral'
 function toneChip(tone: StatusTone): React.CSSProperties {
   const token = tone === 'error' ? 'var(--dsw-alias-state-error-primary)'
     : tone === 'warn' ? 'var(--dsw-alias-state-warn-primary)'
@@ -258,8 +233,6 @@ function values(view: SettingsNamespaceView): Values { return valuesFromView(rec
 function message(error: unknown): string { return error instanceof Error ? error.message : String(error) }
 /** The endpoint answered but rejected the request: a transport fallback would only repeat it. */
 class EndpointError extends Error {}
-/** A cycle id is a long random reservation id; the head identifies it and the full one stays in the title. */
-function shortCycleId(cycleId: string): string { return cycleId.length <= 10 ? cycleId : cycleId.slice(0, 8) }
 function startOfRange(days: number): number { const date = new Date(); date.setHours(0,0,0,0); date.setDate(date.getDate() - days + 1); return date.getTime() }
 function endOfToday(): number { const date = new Date(); date.setHours(0,0,0,0); date.setDate(date.getDate() + 1); return date.getTime() }
 
@@ -360,15 +333,10 @@ function SettingsTabIcon({ id }: { id: SettingsTabId }) {
   const paths: Record<SettingsTabId, React.ReactNode> = {
     general: <path d="M4 8h6M14 8h6M12 5.4v5.2M4 16h16M8 13.4v5.2"/>,
     judges: <><path d="M12 3.4 19 6v5.2c0 4.3-2.8 7.5-7 9.4-4.2-1.9-7-5.1-7-9.4V6z"/><path d="m8.8 12 2.1 2.1 4.3-4.3"/></>,
-    automation: <><path d="M5 7h10M12 4l3 3-3 3M19 17H9M12 14l-3 3 3 3"/><path d="M5 4v6M19 14v6"/></>,
     limits: <><path d="M4.2 16a8 8 0 1 1 15.6 0"/><path d="m12 12 4-4M8 16h8"/></>,
     data: <><ellipse cx="12" cy="5.5" rx="7" ry="3"/><path d="M5 5.5v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6M5 11.5v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></>,
   }
   return <svg className="llm-verifier-settings-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">{paths[id]}</svg>
-}
-
-export function iotThinkingSegments(t: I18nDict): { value: IotThinkingMode; label: string }[] {
-  return IOT_THINKING_MODES.map(id => ({ value: id, label: t[('field.iotThinking.' + id) as keyof I18nDict] as string }))
 }
 
 const PAGE_MOTION_MS = 180
@@ -505,20 +473,6 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
     const next = draft.extraJudges.map((j, i) => (i === idx ? { ...j, ...updates } : j))
     patch('extraJudges', next)
   }
-  const budgetWarning = useMemo(() => {
-    if (!draft) return null
-    // The engine reserves budget from the REAL criteria count. A built-in preset's count is known
-    // here; a custom file's is not (it lives on the server), so the estimate falls back to the
-    // three-criteria default and the file field's help says as much.
-    const criteria = draft.criteriaPreset === 'custom' ? WORST_CASE_CRITERIA_PER_COMPARISON : CRITERIA_PRESETS[draft.criteriaPreset].length
-    return evaluateBudgetWarning(
-      draft.autoVerifyMode,
-      draft.extraJudges.length,
-      draft.autoMaxModelCallsPerTask,
-      draft.autoMaxModelCallsPerSession,
-      criteria,
-    )
-  }, [draft?.autoVerifyMode, draft?.criteriaPreset, draft?.extraJudges.length, draft?.autoMaxModelCallsPerTask, draft?.autoMaxModelCallsPerSession])
   const translate = useMemo<Translate>(() => (key: string) => (t as unknown as Record<string, string | undefined>)[key], [t])
   const format = useMemo<Format>(() => (key: string, params?: Record<string, string | number>) => tFormat(translate(key) ?? key, params), [translate])
   const issues = useMemo(() => (draft ? validateValues(draft) : []), [draft])
@@ -541,7 +495,6 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
         ...target,
         extraJudges:serializeExtraJudges(target.extraJudges),
         reasoningEffort:target.reasoningEffort||undefined,
-        label:target.label?.trim()||undefined,
         cacheDir:resolveCacheDirOnSave(target.cacheDir,values(at.settings).cacheDir),
       }
       const base=at.settings.base===undefined?undefined:record(at.settings.base)
@@ -576,7 +529,6 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
   }, [])
   if(!loaded||!draft)return <div style={shell}><h2 style={settingsHeading}>{t['settings.title']}</h2><p style={settingsIntro}>{error??t['settings.loading']}</p>{error&&<div><Button variant="outline" onClick={()=>void load()}>{t['settings.retry']}</Button></div>}</div>
   const readOnly = !loaded.writable
-  const criteriaCount = draft.criteriaPreset === 'custom' ? WORST_CASE_CRITERIA_PER_COMPARISON : CRITERIA_PRESETS[draft.criteriaPreset].length
   const issueText = (issue: FieldIssue): string => tFormat(translate(issueMessageKey(issue)) ?? issueMessageKey(issue), issue.params)
   const helpFor = (field: FieldSpec): string =>
     field.key === 'enabled'
@@ -622,10 +574,6 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
     setSaveState(null)
     setEditing(current => { if (!(field.key in current)) return current; const next = { ...current }; delete next[field.key]; return next })
     setDraft(current => (current ? resetField(current, field.key) : current))
-  }
-  const fillRecommended = () => {
-    setSaveState(null)
-    setDraft(current => (current ? { ...current, ...recommendedBudgets(computeJudgeCount(current.extraJudges.length), criteriaCount) } : current))
   }
   const messageFor = (field: FieldSpec): FieldIssue | null => {
     const issue = field.kind === 'model' ? issuesByField.get('provider') ?? issuesByField.get('model') : issuesByField.get(field.key)
@@ -689,32 +637,7 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
       onChange={event => patch(key, event.target.value as never)}
     />
   }
-  const addThinkingTarget = () => {
-    if (!loaded || !draft) return
-    const used = new Set(draft.iotThinkingTargets.map(target => target.provider + '/' + (target.model ?? '*')))
-    const group = catalog.groups.find(candidate => !used.has(candidate.id + '/*') && candidate.models.length > 0) ?? catalog.groups.find(candidate => candidate.models.length > 0)
-    if (!group) return
-    patch('iotThinkingTargets', [...draft.iotThinkingTargets, { provider: group.id }])
-  }
-  const removeThinkingTarget = (idx: number) => {
-    if (!draft) return
-    patch('iotThinkingTargets', draft.iotThinkingTargets.filter((_target, index) => index !== idx))
-  }
-  const updateThinkingTarget = (idx: number, updates: Partial<Values['iotThinkingTargets'][number]>) => {
-    if (!draft) return
-    patch('iotThinkingTargets', draft.iotThinkingTargets.map((target, index) => index === idx ? { ...target, ...updates } : target))
-  }
   const renderSelect = (field: FieldSpec, enabled: boolean) => {
-    if (field.select === 'mode') return renderSegment(inputAria(field), [
-      { value: 'manual', label: t['field.autoVerifyMode.manual'] },
-      { value: 'smart', label: t['field.autoVerifyMode.smart'] },
-      { value: 'strict', label: t['field.autoVerifyMode.strict'] },
-    ], draft.autoVerifyMode, value => patch('autoVerifyMode', value), enabled)
-    if (field.select === 'processSelection') return renderSegment(inputAria(field), (['off','recovery','every-step'] as const).map(id => ({
-      value: id,
-      label: t[('field.autoProcessSelection.' + id) as keyof I18nDict] as string,
-    })), draft.autoProcessSelection, value => patch('autoProcessSelection', value), enabled)
-    if (field.select === 'iotThinking') return renderSegment(inputAria(field), iotThinkingSegments(t), draft.iotThinking, value => patch('iotThinking', value), enabled)
     if (field.select === 'criteriaPreset') return <select style={selectStyle} disabled={readOnly || !enabled} aria-label={inputAria(field)} value={draft.criteriaPreset} onChange={event => patch('criteriaPreset', event.target.value as Values['criteriaPreset'])}>
       {(['coding','debug','research','ops','writing','custom'] as const).map(id => <option key={id} value={id}>{t[('field.criteriaPreset.' + id) as keyof I18nDict] as string}</option>)}
     </select>
@@ -818,148 +741,10 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
       </div>}
     </Fragment>
   }
-  const renderThinkingRoute = () => {
-    // An empty provider is not a missing value: it is the default, and it means the auxiliary call
-    // inherits the enabled route's own route. Its model list therefore belongs to that route, not to
-    // this panel, so the model picker is locked to the same "follow" value instead of offering a
-    // catalog the auxiliary call may never use.
-    const followRoute = !draft.iotThinkingProvider
-    const group = catalog.groups.find(candidate => candidate.id === draft.iotThinkingProvider)
-    const models = group?.models ?? []
-    const selectedModel = models.find(model => model.id === draft.iotThinkingModel)
-    const efforts = selectedModel?.reasoning?.efforts ?? []
-    const summary = followRoute
-      ? t['field.iotThinkingRoute.followRoute'] + ' · ' + (draft.iotThinkingEffort || 'low')
-      : draft.iotThinkingProvider + ' · ' + (draft.iotThinkingModel || t['field.reasoningEffort.default']) + ' · ' + (draft.iotThinkingEffort || 'low')
-    return <details style={auxThinkingCard} data-thinking-route>
-      <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <span style={{ ...fieldTitle, fontSize: 13, fontWeight: 500 }}>{t['field.iotThinkingRoute.title']}</span>
-        <span style={{ ...judgeFieldLabel, maxWidth: '65%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }}>{summary} ▾</span>
-      </summary>
-      <div style={fieldHelp}>{t['field.iotThinkingRoute.help']}</div>
-      <div style={auxThinkingGrid}>
-        <label style={judgeField}>
-          <span style={judgeFieldLabel}>{t['field.provider.title']}</span>
-          <select style={selectStyle} disabled={readOnly} aria-label={t['field.iotThinkingRoute.providerAria']} value={draft.iotThinkingProvider} onChange={event => {
-            const provider = event.target.value
-            const nextGroup = catalog.groups.find(candidate => candidate.id === provider)
-            const model = nextGroup?.models.find(candidate => /deepseek/iu.test(candidate.id + ' ' + candidate.name)) ?? nextGroup?.models[0]
-            const effort = model?.reasoning?.efforts.some(option => option.id === 'low') ? 'low' : undefined
-            setDraft(current => current ? { ...current, iotThinkingProvider: provider, iotThinkingModel: model?.id, iotThinkingEffort: effort } : current)
-          }}>
-            <option value="">{t['field.iotThinkingRoute.followRoute']}</option>
-            {!catalog.groups.some(candidate => candidate.id === draft.iotThinkingProvider) && draft.iotThinkingProvider && <option value={draft.iotThinkingProvider}>{draft.iotThinkingProvider}</option>}
-            {catalog.groups.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name} · {candidate.id}</option>)}
-          </select>
-        </label>
-        <label style={judgeField}>
-          <span style={judgeFieldLabel}>{t['field.model.title']}</span>
-          <select style={selectStyle} disabled={readOnly || followRoute} aria-label={t['field.iotThinkingRoute.modelAria']} value={followRoute ? '' : draft.iotThinkingModel ?? ''} onChange={event => {
-            const model = models.find(candidate => candidate.id === event.target.value)
-            const effort = model?.reasoning?.efforts.some(option => option.id === 'low') ? 'low' : undefined
-            setDraft(current => current ? { ...current, iotThinkingModel: event.target.value || undefined, iotThinkingEffort: effort } : current)
-          }}>
-            <option value="">{followRoute ? t['field.iotThinkingRoute.followRoute'] : t['field.reasoningEffort.default']}</option>
-            {!models.some(model => model.id === draft.iotThinkingModel) && draft.iotThinkingModel && <option value={draft.iotThinkingModel}>{draft.iotThinkingModel}</option>}
-            {models.map(model => <option key={model.id} value={model.id}>{model.name} · {model.id}</option>)}
-          </select>
-        </label>
-        <label style={judgeField}>
-          <span style={judgeFieldLabel}>{t['field.reasoningEffort.title']}</span>
-          <select style={selectStyle} disabled={readOnly} aria-label={t['field.iotThinkingRoute.effortAria']} value={draft.iotThinkingEffort ?? ''} onChange={event => patch('iotThinkingEffort', event.target.value || undefined)}>
-            <option value="">{t['field.reasoningEffort.default']}</option>
-            {efforts.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-          </select>
-        </label>
-      </div>
-    </details>
-  }
-  const renderThinkingTargets = () => {
-    const issue = messageFor(FIELDS.find(field => field.key === 'iotThinkingTargets')!)
-    return <Fragment key="iotThinkingTargets">
-      <div style={row}>
-        <div style={labelCell}>
-          <span style={fieldTitle}>{t['field.iotThinkingTargets.title']}</span>
-          <div style={fieldHelp}>{t['field.iotThinkingTargets.help']}</div>
-        </div>
-        <div style={controlCell}><Button variant="outline" disabled={readOnly || catalog.groups.length === 0} onClick={addThinkingTarget}>{t['field.iotThinkingTargets.add']}</Button></div>
-      </div>
-      {draft.iotThinking !== 'off' && draft.iotThinkingTargets.length === 0 && <p data-thinking-empty-hint style={{ ...fullLine, margin: '0 0 12px', color: 'var(--dsw-alias-state-warn-label)' }}>{t['field.iotThinkingTargets.empty']}</p>}
-      {issue && <p style={{ ...fullLine, color: 'var(--dsw-alias-state-error-primary)' }}>{issueText(issue)}</p>}
-      {draft.iotThinkingTargets.map((target, idx) => {
-        const mainGroup = catalog.groups.find(group => group.id === target.provider)
-        const mainModels = mainGroup?.models ?? []
-        const rewriteGroup = catalog.groups.find(group => group.id === target.rewriteProvider)
-        const rewriteModels = rewriteGroup?.models ?? []
-        const rewriteModel = rewriteModels.find(model => model.id === target.rewriteModel)
-        const efforts = rewriteModel?.reasoning?.efforts ?? []
-        return <div key={idx} style={judgeCard} data-thinking-target-index={idx}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ ...fieldTitle, fontSize: 13, fontWeight: 500 }}>{tFormat(t['field.iotThinkingTargets.itemTitle'], { index: idx + 1 })}</span>
-            <button type="button" style={linkButton} disabled={readOnly} aria-label={tFormat(t['field.iotThinkingTargets.remove'], { index: idx + 1 })} onClick={() => removeThinkingTarget(idx)}>{t['field.iotThinkingTargets.remove']}</button>
-          </div>
-          <div style={judgeGrid}>
-            <label style={judgeField}>
-              <span style={judgeFieldLabel}>{tFormat(t['field.iotThinkingTargets.mainProviderAria'], { index: idx + 1 })}</span>
-              <select style={selectStyle} disabled={readOnly} aria-label={tFormat(t['field.iotThinkingTargets.mainProviderAria'], { index: idx + 1 })} value={target.provider} onChange={event => updateThinkingTarget(idx, { provider: event.target.value, model: undefined })}>
-                {!catalog.groups.some(group => group.id === target.provider) && target.provider && <option value={target.provider}>{target.provider}</option>}
-                {catalog.groups.map(group => <option key={group.id} value={group.id}>{group.name} · {group.id}</option>)}
-              </select>
-            </label>
-            <label style={judgeField}>
-              <span style={judgeFieldLabel}>{t['field.model.title']}</span>
-              <select style={selectStyle} disabled={readOnly} aria-label={tFormat(t['field.iotThinkingTargets.mainModelAria'], { index: idx + 1 })} value={target.model ?? ''} onChange={event => updateThinkingTarget(idx, { model: event.target.value || undefined })}>
-                <option value="">{t['field.iotThinkingTargets.allModels']}</option>
-                {!mainModels.some(model => model.id === target.model) && target.model && <option value={target.model}>{target.model}</option>}
-                {mainModels.map(model => <option key={model.id} value={model.id}>{model.name} · {model.id}</option>)}
-              </select>
-            </label>
-          </div>
-          {/* The three overrides are one decision set, so they share one row: wrapping them into
-              the auto-fit grid made the third select look like a separate, optional step. */}
-          <div style={auxThinkingGrid}>
-            <label style={judgeField}>
-              <span style={judgeFieldLabel}>{tFormat(t['field.iotThinkingTargets.rewriteProviderAria'], { index: idx + 1 })}</span>
-              <select style={selectStyle} disabled={readOnly} aria-label={tFormat(t['field.iotThinkingTargets.rewriteProviderAria'], { index: idx + 1 })} value={target.rewriteProvider ?? ''} onChange={event => {
-                const provider = event.target.value || undefined
-                const group = catalog.groups.find(candidate => candidate.id === provider)
-                const model = group?.models.find(candidate => /deepseek/iu.test(candidate.id + ' ' + candidate.name)) ?? group?.models[0]
-                updateThinkingTarget(idx, { rewriteProvider: provider, rewriteModel: model?.id, rewriteEffort: undefined })
-              }}>
-                <option value="">{t['field.iotThinkingTargets.followGlobal']}</option>
-                {!catalog.groups.some(group => group.id === target.rewriteProvider) && target.rewriteProvider && <option value={target.rewriteProvider}>{target.rewriteProvider}</option>}
-                {catalog.groups.map(group => <option key={group.id} value={group.id}>{group.name} · {group.id}</option>)}
-              </select>
-            </label>
-            <label style={judgeField}>
-              <span style={judgeFieldLabel}>{tFormat(t['field.iotThinkingTargets.rewriteModelAria'], { index: idx + 1 })}</span>
-              <select style={selectStyle} disabled={readOnly} aria-label={tFormat(t['field.iotThinkingTargets.rewriteModelAria'], { index: idx + 1 })} value={target.rewriteModel ?? ''} onChange={event => updateThinkingTarget(idx, { rewriteModel: event.target.value || undefined, rewriteEffort: undefined })}>
-                <option value="">{t['field.iotThinkingTargets.followGlobal']}</option>
-                {!rewriteModels.some(model => model.id === target.rewriteModel) && target.rewriteModel && <option value={target.rewriteModel}>{target.rewriteModel}</option>}
-                {rewriteModels.map(model => <option key={model.id} value={model.id}>{model.name} · {model.id}</option>)}
-              </select>
-            </label>
-            <label style={judgeField}>
-              <span style={judgeFieldLabel}>{tFormat(t['field.iotThinkingTargets.rewriteEffortAria'], { index: idx + 1 })}</span>
-              <select style={selectStyle} disabled={readOnly} aria-label={tFormat(t['field.iotThinkingTargets.rewriteEffortAria'], { index: idx + 1 })} value={target.rewriteEffort ?? ''} onChange={event => updateThinkingTarget(idx, { rewriteEffort: event.target.value || undefined })}>
-                <option value="">{t['field.iotThinkingTargets.followGlobal']}</option>
-                {efforts.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-              </select>
-            </label>
-          </div>
-        </div>
-      })}
-    </Fragment>
-  }
   const renderRow = (field: FieldSpec) => {
     const message = messageFor(field)
     const changed = isFieldChanged(field, draft)
     const enabled = isFieldEnabled(field, draft)
-    const warning = field.key === 'autoMaxModelCallsPerTask' && budgetWarning?.warnTask
-      ? tFormat(translate('field.autoMaxModelCallsPerTask.warnBudget') ?? '', { current: draft.autoMaxModelCallsPerTask, required: budgetWarning.worstCaseTask, judges: budgetWarning.judgeCount })
-      : field.key === 'autoMaxModelCallsPerSession' && budgetWarning?.warnSession
-        ? tFormat(translate('field.autoMaxModelCallsPerSession.warnBudget') ?? '', { current: draft.autoMaxModelCallsPerSession, required: budgetWarning.worstCaseSession, judges: budgetWarning.judgeCount })
-        : null
     const preview = field.key === 'criteriaPreset' && draft.criteriaPreset !== 'custom' ? (() => {
       const preset = CRITERIA_PRESETS[draft.criteriaPreset]
       const first = preset[0]
@@ -980,17 +765,11 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
           <div style={fieldHelp}>{helpFor(field)}</div>
         </div>
         <div style={{ ...controlCell, opacity: enabled ? 1 : 0.45 }}>{renderControl(field)}</div>
-        {/* The every-step arm buys an alternative and a judging round on EVERY main-loop request, so
-            the cost warning belongs next to the switch that turns it on, not only in the help text
-            of a section the operator may never open. */}
-        {field.key === 'autoProcessSelection' && draft.autoProcessSelection === 'every-step' && <p style={{ ...fullLine, margin: '6px 0 2px', padding: '6px 9px', borderRadius: 8, ...toneChip('warn') }}>{t['field.autoProcessSelection.everyStepWarning']}</p>}
         {message && <p style={{ ...fullLine, color: 'var(--dsw-alias-state-error-primary)' }}>{issueText(message)}</p>}
-        {warning && <p style={{ ...fullLine, color: 'var(--dsw-alias-state-warn-label)' }}>{warning}</p>}
       </div>
       {preview}
     </Fragment>
   }
-  const currentProfile = activeProfile(draft, criteriaCount)
   const sections = renderTabSections(activeTab, draft)
   return <div style={shell}>
     <style>{SETTINGS_CSS}</style>
@@ -998,7 +777,6 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
       <h2 style={settingsHeading}>{t['settings.title']}</h2>
       <p style={settingsIntro}>{t['settings.intro']}</p>
       <div style={statusChips}>
-        <span style={statusChip}>{translate('field.autoVerifyMode.' + draft.autoVerifyMode)}</span>
         <span style={statusChip}>{tFormat(t['settings.summary.judges'], { count: computeJudgeCount(draft.extraJudges.length) })}</span>
         {saveState && <span style={{ ...statusChip, color: saveState === 'saved' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-secondary)' }}>{saveState === 'saving' ? t['settings.autosave.saving'] : t['settings.autosave.saved']}</span>}
       </div>
@@ -1028,23 +806,7 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
     <div className="llm-verifier-settings-pages">
       <div ref={leavingRef} className="llm-verifier-settings-leaving"/>
       <div ref={panelRef} key={activeTab} className="llm-verifier-settings-panel" data-enter={pageDirection ?? undefined} style={panelStyle} role="tabpanel" id={'verifier-panel-' + activeTab} aria-labelledby={'verifier-tab-' + activeTab}>
-      {activeTab === 'general' && <div style={blockRow}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-          <div style={labelCell}>
-            <div style={fieldTitle}>{t['settings.profile.title']}</div>
-            <div style={fieldHelp}>{t['settings.profile.hint']}</div>
-          </div>
-          {currentProfile === 'custom' && <span style={badgeStyle}>{t['settings.profile.custom']}</span>}
-        </div>
-        {renderSegment<ProfileId | ''>(t['settings.profile.title'], PROFILES.map(profile => ({
-          value: profile.id as ProfileId | '',
-          label: translate(profile.titleKey) ?? profile.id,
-        })), currentProfile === 'custom' ? '' : currentProfile, picked => {
-          if (picked === '') return
-          setSaveState(null)
-          setDraft(current => (current ? applyProfile(current, picked, criteriaCount) : current))
-        })}
-      </div>}
+
 
       {sections.map(entry => {
         const title = translate(entry.section.titleKey) ?? entry.section.id
@@ -1061,18 +823,8 @@ export function VerifierSettings({ remote, useMobile, useMediaQuery, useDocument
           {advanced
             ? <button type="button" style={{ ...sectionTitle, cursor: 'pointer' }} aria-expanded={open} aria-label={tFormat(translate(open ? 'settings.sectionCollapse' : 'settings.sectionExpand') ?? '', { title })} onClick={() => setSectionOpen(entry.section.id, !open)}>{heading}</button>
             : <div style={sectionTitle}>{heading}</div>}
-          {open && entry.fields.map(field => (field.kind === 'custom'
-            ? field.key === 'extraJudges' ? renderJudges() : field.key === 'iotThinkingProvider' ? renderThinkingRoute() : field.key === 'iotThinkingTargets' ? renderThinkingTargets() : null
-            : renderRow(field)))}
+          {open && entry.fields.map(field => (field.kind === 'custom' ? renderJudges() : renderRow(field)))}
           {open && entry.section.id === 'tools' && !draft.enabled && <p style={{ margin: '8px 0 0', fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-state-warn-label)' }}>{t['field.enabled.warnDisabled']}</p>}
-          {open && entry.section.id === 'autoVerify' && draft.autoVerifyMode !== 'manual' && <div style={{ padding: '10px 0', borderBottom: '1px solid var(--dsw-alias-border-l2)', fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)' }}>
-            <p style={{ margin: 0 }}>{t['field.autoVerify.warnNotice']}</p>
-            <details style={{ marginTop: 4 }}>
-              <summary style={{ cursor: 'pointer', color: 'var(--dsw-alias-label-secondary)' }}>{t['field.autoVerify.flowSummary']}</summary>
-              <p style={{ margin: '6px 0 0' }}>{t['field.autoVerify.flow']}</p>
-            </details>
-          </div>}
-          {open && entry.section.id === 'budgets' && <div style={{ padding: '12px 0' }}><Button variant="outline" disabled={readOnly} onClick={fillRecommended}>{t['settings.recommend']}</Button></div>}
         </section>
       })}
       </div>
@@ -1275,9 +1027,6 @@ export function StatisticsPage({ sessionId, rpc, isGlobal, blankComposerSeat }: 
   }, [days, sessionOnly, sessionId, refresh, rpc, t, queryKey])
 
   const totals = data?.totals
-  // The same reservation can produce more than one row (a skip row carries the reason, the purchase
-  // row carries the spend), so the pipeline is grouped by cycleId instead of drawn per row.
-  const processCycles = useMemo(() => buildProcessCycles(data?.recent ?? [], t as unknown as Record<string, string>), [data?.recent, t])
   return <main style={{ height: '100%', overflow: 'auto', boxSizing: 'border-box', padding: '22px clamp(16px, 3vw, 38px) 48px', color: 'var(--dsw-alias-label-primary)', background: 'radial-gradient(circle at 10% 0%, rgba(115,77,255,.09), transparent 32%), radial-gradient(circle at 100% 8%, rgba(47,197,201,.07), transparent 28%)' }}>
     <div style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
@@ -1367,7 +1116,6 @@ export function StatisticsPage({ sessionId, rpc, isGlobal, blankComposerSeat }: 
                   {verdictInfo.checkpointsText && <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>{verdictInfo.checkpointsText}</span>}
                   {verdictInfo.criteriaText && <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>{verdictInfo.criteriaText}</span>}
                   {verdictInfo.winnerText && <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>{verdictInfo.winnerText}</span>}
-                  {item.route && <span style={{ padding: '1px 5px', borderRadius: 4, fontSize: 11, color: 'var(--dsw-alias-label-secondary)', ...toneChip('neutral') }}>{tFormat(t['recent.route.badge'], { stage: item.route.stage, destination: item.route.destination })}</span>}
                   {item.stats.usageIncomplete === true && <span style={{ padding: '1px 5px', borderRadius: 4, fontSize: 11, ...toneChip('warn') }}>{t['recent.detail.usageIncomplete']}</span>}
                 </div>}
               </div>
@@ -1413,45 +1161,12 @@ export function StatisticsPage({ sessionId, rpc, isGlobal, blankComposerSeat }: 
                       <span>{tFormat(t['recent.detail.scoreCache'], { hits: compact(item.stats.cacheHits, lang), misses: compact(item.stats.cacheMisses, lang) })}</span>
                       <span>{tFormat(t['recent.detail.prefixCache'], { rate: ((item.stats.inputTokens + item.stats.cachedInputTokens) > 0 ? (100 * item.stats.cachedInputTokens / (item.stats.inputTokens + item.stats.cachedInputTokens)).toFixed(0) : '0') + '%' })}</span>
                       <span>{tFormat(t['recent.detail.cost'], { cost: money(item.stats.estimatedCostUsd) })}</span>
-                      {item.route && <span>{tFormat(t['recent.detail.route'], { cycle: item.route.cycleId, trigger: item.route.trigger, stage: item.route.stage, destination: item.route.destination, attempt: item.route.attempt ?? 1 })}</span>}
-                      {item.route && item.route.reservedCalls !== undefined && <span>{tFormat(t['recent.detail.routeReserved'], { reserved: compact(item.route.reservedCalls, lang), actual: compact(item.stats.calls, lang) })}</span>}
-                      {item.route?.skipReason !== undefined && <span>{tFormat(t['recent.detail.routeSkip'], { reason: item.route.skipReason })}</span>}
-                      {item.route?.replayed !== undefined && <span>{tFormat(t['recent.detail.routeProcess'], { replayed: item.route.replayed === 'candidate' ? t['recent.detail.replayCandidate'] : item.route.replayed === 'original' ? t['recent.detail.replayOriginal'] : t['recent.detail.replayNone'], generated: compact(item.route.generatedCalls ?? 0, lang), judges: compact(item.route.judgeCalls ?? 0, lang) })}</span>}
-                      {item.route?.sameCandidate === true && <span>{t['recent.detail.routeSameCandidate']}</span>}
-                      {item.route?.alternativeAugmented === true && <span>{t['recent.detail.routeAugmented']}</span>}
-                      {item.route?.alternativeModel !== undefined && <span>{tFormat(t['recent.detail.routeAlternativeModel'], { model: item.route.alternativeModel })}</span>}
                       {(item.stats.channelFallbacks ?? 0) > 0 && <span>{tFormat(t['recent.detail.channelFallback'], { count: compact(item.stats.channelFallbacks ?? 0, lang) })}</span>}
                     </div>
                   </div>}
             </div>
           })}{(data?.recent.length ?? 0) === 0 && <div style={{ padding: 24, textAlign: 'center', ...muted }}>{t['recent.empty']}</div>}</div></div>
           <div style={{ ...dashboardCard, padding: '18px' }}><strong>{t['models.title']}</strong><div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>{(data?.models ?? []).map(model => <div key={model.provider + '\0' + model.model} style={{ padding: '11px 12px', borderRadius: 10, background: 'var(--dsw-alias-interactive-bg-hover)' }}><div style={{ fontWeight: 650, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis' }}>{model.model}</div><div style={{ ...muted, marginTop: 3 }}>{model.provider}</div><div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 9, fontSize: 12 }}><span>{tFormat(t['models.calls'], { calls: compact(model.calls, lang) })}</span><span>{tFormat(t['models.tokens'], { tokens: compact(model.tokens, lang) })}</span><strong>{money(model.estimatedCostUsd)}</strong></div></div>)}{(data?.models.length ?? 0) === 0 && <div style={muted}>{t['models.empty']}</div>}</div></div></section>
-        {/* The recent list answers "what did each call cost"; this block answers "what happened to
-            each process-selection cycle", which is the only place the skip reasons and the replay
-            decision are visible together. Hidden entirely when no cycle ran in the range. */}
-        {processCycles.length > 0 && <section style={{ ...dashboardCard, padding: '18px 20px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-            <strong>{t['processCycles.title']}</strong>
-            <span style={muted}>{tFormat(t['processCycles.note'], { count: processCycles.length })}</span>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-            {processCycles.map(cycle => <div key={cycle.cycleId} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px', borderRadius: 10, background: 'var(--dsw-alias-interactive-bg-hover)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <span title={cycle.cycleId} style={{ fontSize: 11, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: 'var(--dsw-alias-label-secondary)' }}>{tFormat(t['processCycles.cycle'], { cycle: shortCycleId(cycle.cycleId) })}</span>
-                {/* The full id stays in the title: the head is enough to tell two cycles apart. */}
-                {cycle.startedAt > 0 && <span style={muted}>{dateTime(cycle.startedAt, lang)}</span>}
-                {/* Only worth saying when the grouping actually folded more than one row together. */}
-                {cycle.rows > 1 && <span style={muted}>{tFormat(t['processCycles.rows'], { rows: cycle.rows })}</span>}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                {cycle.stages.map((stage, index) => <Fragment key={stage.stage}>
-                  {index > 0 && <span aria-hidden="true" style={{ color: 'var(--dsw-alias-label-tertiary)', fontSize: 11 }}>→</span>}
-                  <span style={{ padding: '1px 6px', borderRadius: 4, fontSize: 11, ...toneChip(stage.tone) }}>{stage.text}</span>
-                </Fragment>)}
-              </div>
-            </div>)}
-          </div>
-        </section>}
       </>}
     </div>
   </main>
@@ -1525,148 +1240,6 @@ export function RightSidebarVerifierTitle() {
 }
 
 export const inject = ['slots', 'connection', 'remote', 'remote.session', 'remote.settings']
-export { VERIFIER_ACTIVITY_POLL_MS }
-
-/**
- * Read what the plugin is doing for one session (P06 cycle, routed review, final acceptance).
- *
- * The chip explains a pause the chat cannot explain by itself, so a failed or refused read is
- * SILENCE, never an error banner: the composer must not grow noise because a dashboard endpoint was
- * unavailable.
- * @param rpc - the host RPC handle, when the client exposes one.
- * @param sessionId - the session to ask about.
- * @param signal - abort signal of the owning effect.
- * @returns The activity view, or null when there is nothing (or nothing readable).
- */
-async function readVerifierActivity(rpc: any, sessionId: string, signal: AbortSignal): Promise<ActivityChipView | null> {
-  // The wire kind is historical (it once meant P06 only) and is kept so a page holding the older
-  // client bundle keeps talking to the same endpoint.
-  const payload = { kind: 'process', sessionId }
-  try {
-    if (rpc && typeof rpc.call === 'function') {
-      try {
-        const result = await rpc.call('/api', 'llm-verifier/statistics', payload, signal)
-        if (result && result.ok === true) return result.value as ActivityChipView
-        if (result && result.ok === false) return null
-      } catch (rpcError) {
-        if (signal.aborted) return null
-        console.warn('[llm-verifier] activity rpc.call failed, trying fetch fallback:', rpcError)
-      }
-    }
-    const response = await fetch('/api/llm-verifier/statistics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal })
-    const body = await response.json().catch(() => undefined)
-    const value = body?.ok === true ? body.value : body?.result?.ok === true ? body.result.value : undefined
-    return value === undefined || value === null ? null : value as ActivityChipView
-  } catch { return null }
-}
-
-/**
- * Dock-card geometry, copied from the host's own composer-stack cards (Todo/Goal/Queue).
- *
- * Those cards share one width axis — the chat content column minus the composer clearances and the
- * four dock insets — and the fallbacks below only matter on a host that does not publish the three
- * custom properties. Without this clamp the status line stretches to the window edge and its text
- * sits far left of the composer it belongs to, which is exactly the misplacement it is here to fix.
- *
- * ONE element owns BOTH the dock-column width and the card surface. The composer stack is a host
- * region a host or skin stylesheet may paint (the dock row, for instance with the tip surface), and
- * a wider wrapper that paints no background of its own would show that paint as a mask reaching
- * well past the card on both sides. The surface here is declared inline, so it is itself the card:
- * a background can never be painted outside the border box it is declared on.
- */
-const activityCard: React.CSSProperties = {
-  boxSizing: 'border-box',
-  display: 'flex',
-  alignItems: 'center',
-  gap: 10,
-  width: 'calc(100% - var(--dsh-composer-side-clearance, 16px) - var(--dsh-composer-side-clearance, 16px) - var(--dsh-composer-dock-inset, 8px) - var(--dsh-composer-dock-inset, 8px) - var(--dsh-composer-dock-inset, 8px) - var(--dsh-composer-dock-inset, 8px))',
-  maxWidth: 'calc(var(--dsh-composer-card-max-width, 952px) - 4 * var(--dsh-composer-dock-inset, 8px))',
-  height: 36,
-  margin: '0 auto',
-  padding: '0 12px',
-  border: '0.5px solid var(--dsw-alias-border-l1)',
-  borderRadius: 12,
-  background: 'var(--dsw-specific-tip)',
-}
-const activityTextStyle: React.CSSProperties = {
-  minWidth: 0,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-  fontSize: 13,
-  lineHeight: '20px',
-  color: 'var(--dsw-alias-label-secondary)',
-}
-
-/**
- * The chat-visible half of the automatic stages: what the plugin is doing for this session right now.
- *
- * It answers the pauses the chat cannot explain: a P06 cycle buffers the reply, a routed review and
- * the final acceptance hold the turn open while the judges run, and a PASSING acceptance otherwise
- * says nothing at all. Polls only while a read can change the answer — while the turn runs, and
- * while something is still being shown — so an idle conversation makes no requests.
- * @param props - the input-dock owner values (the session snapshot) plus the injected RPC handle.
- */
-function useActivityChipView(
-  sessionId: string | undefined,
-  running: boolean,
-  rpc: any,
-  monitor?: VerifierSessionMonitor,
-): ActivityChipView | null {
-  const monitored = useSyncExternalStore(
-    listener => (monitor && sessionId) ? monitor.subscribe(sessionId, listener) : () => {},
-    () => (monitor && sessionId) ? monitor.getSnapshot(sessionId).activity : null,
-  )
-  const [standalone, setStandalone] = useState<ActivityChipView | null>(null)
-  const showingStandalone = monitor === undefined && standalone !== null && (
-    standalone.active !== undefined || standalone.thinking !== undefined || standalone.settled !== undefined
-  )
-  useEffect(() => {
-    if (monitor !== undefined) {
-      if (sessionId === undefined) return undefined
-      return monitor.watch(sessionId, { running, includeSummary: false })
-    }
-    if (sessionId === undefined) { setStandalone(null); return undefined }
-    if (!running && !showingStandalone) { setStandalone(null); return undefined }
-    let cancelled = false
-    const controller = new AbortController()
-    const load = async () => {
-      const value = await readVerifierActivity(rpc, sessionId, controller.signal)
-      if (!cancelled) setStandalone(value)
-    }
-    void load()
-    const timer = setInterval(() => { void load() }, VERIFIER_ACTIVITY_POLL_MS)
-    return () => { cancelled = true; clearInterval(timer); controller.abort() }
-  }, [monitor, sessionId, running, showingStandalone, rpc])
-  return monitor !== undefined ? monitored : standalone
-}
-
-/**
- * The chat-visible half of the automatic stages: what the plugin is doing for this session right now.
- *
- * It answers the pauses the chat cannot explain: a P06 cycle buffers the reply, a routed review and
- * the final acceptance hold the turn open while the judges run, and a PASSING acceptance otherwise
- * says nothing at all. Shares {@link VerifierSessionMonitor} with the Session panel when injected,
- * avoiding duplicate polling for the same session.
- * @param props - the input-dock owner values (the session snapshot) plus the injected monitor/RPC handle.
- */
-export function VerifierActivityChip({ session, rpc, monitor }: { session?: { sessionId?: unknown; running?: unknown } | null; rpc?: any; monitor?: VerifierSessionMonitor }) {
-  const lang = useLanguage()
-  const t = dictionaries[lang]
-  const raw = session?.sessionId
-  const sessionId = raw === undefined || raw === null || String(raw) === '' ? undefined : String(raw)
-  const running = session?.running === true
-  const view = useActivityChipView(sessionId, running, rpc, monitor)
-  const rendered = verifierActivityText(view, t)
-  if (rendered === null) return null
-  const dotState: StateDotState = rendered.tone === 'busy' ? 'ongoing' : rendered.tone === 'ok' ? 'done' : 'error'
-  return (
-    <div style={activityCard} role="status" aria-live="polite">
-      <StateDot state={dotState} size={8} />
-      <span style={activityTextStyle}>{rendered.text}</span>
-    </div>
-  )
-}
 
 /**
  * Marker the blank-composer takeover elects with; the value itself is never read.
@@ -1679,22 +1252,6 @@ const BLANK_COMPOSER = Object.freeze({ blank: true })
 export function apply(ctx: ClientContext): void {
   const connection = ctx.get('connection') as any
   const remote = ctx.remote as unknown as VerifierRemote
-  const monitor = new VerifierSessionMonitor(connection?.rpc)
-  const settingsStore = remote?.settings ? new VerifierSettingsStore(remote.settings) : undefined
-  if (typeof (ctx as any).effect === 'function') {
-    (ctx as any).effect(() => () => {
-      monitor.dispose()
-      settingsStore?.dispose()
-    })
-    if (settingsStore && typeof remote?.$on === 'function') {
-      (ctx as any).effect(() => remote.$on!('settings/document-updated', (ns) => {
-        if (ns === undefined || ns === NS) void settingsStore.refresh()
-      }))
-    }
-  }
-  if (settingsStore && typeof (ctx as any).on === 'function') {
-    (ctx as any).on('connection/reset', () => { void settingsStore.refresh() })
-  }
   /**
    * Collapse the resident composer while the statistics View is the active one.
    *
@@ -1724,13 +1281,6 @@ export function apply(ctx: ClientContext): void {
   }
   const VERIFIER_TAB_KIND = 'llm-verifier'
   const VERIFIER_TAB_ID = 'dsh-llm-verifier'
-  const openDashboard = (): void => {
-    try {
-      const nav = (typeof ctx.get === 'function' ? ctx.get('sidebarRight' as never) : undefined) as { openTab?: (kind: string) => void } | undefined
-      nav?.openTab?.(VERIFIER_TAB_KIND)
-    } catch { /* host without sidebar navigation keeps the row read-only */ }
-  }
-
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: 'llm-verifier',
@@ -1749,51 +1299,6 @@ export function apply(ctx: ClientContext): void {
     label: () => (detectLanguage() === 'zh' ? zh['slot.statistics'] : en['slot.statistics']),
     inject: () => ({ rpc: connection.rpc, blankComposerSeat }),
   }, StatisticsPage as never))
-  // P06 buffers the main reply (the chat looks frozen) and the routed/final stages hold the turn
-  // open with nothing to show. The dock sits directly above the composer — where the user is already
-  // looking — and disappears on its own.
-  ctx.slots.inject('conversation.input.dock' as never, () => ctx.slots.register({
-    name: 'conversation.input.dock' as never,
-    id: 'llm-verifier-activity',
-    order: 30,
-    inject: () => ({ rpc: connection.rpc, monitor }),
-  } as never, VerifierActivityChip as never))
-
-  // DSH 0.2.3+ Session panel: per-session live activity, recent verdicts, heading count, and toggle dot.
-  // Progressive enhancement: older 0.2 hosts simply never declare these slots.
-  ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
-    name: 'conversation.session.panel.section',
-    id: 'llm-verifier',
-    order: 350,
-    label: () => (detectLanguage() === 'zh' ? zh['sessionPanel.title'] : en['sessionPanel.title']),
-    inject: () => ({ monitor, openDashboard }),
-  }, VerifierSessionPanelSection as never))
-  ctx.slots.inject('conversation.session.panel.section.actions', () => ctx.slots.register({
-    name: 'conversation.session.panel.section.actions',
-    key: 'llm-verifier',
-    inject: () => ({ monitor }),
-  }, VerifierSessionPanelActions as never))
-  ctx.slots.inject('conversation.session.panel.indicator', () => ctx.slots.register({
-    name: 'conversation.session.panel.indicator',
-    id: 'llm-verifier.activity',
-    order: 30,
-    inject: () => ({ monitor }),
-  }, VerifierSessionPanelIndicator as never))
-
-  // DSH 0.2.2-rc.4+ composer model menu quick controls for verifier policy and auxiliary thinking.
-  if (settingsStore !== undefined) {
-    ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
-      name: 'conversation.input.model.options',
-      id: 'llm-verifier',
-      inject: () => ({ settingsStore }),
-    }, VerifierModelMenuOption as never))
-    ctx.slots.inject('conversation.input.model.pane', () => ctx.slots.register({
-      name: 'conversation.input.model.pane',
-      key: VERIFIER_MODEL_MENU_PANE_KEY,
-      inject: () => ({ settingsStore }),
-    }, VerifierModelMenuPane as never))
-  }
-
   const registerRightSidebar = (tabs: any): (() => void) | undefined => {
     if (!tabs || typeof tabs.register !== 'function') return undefined
     try {

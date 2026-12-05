@@ -1,5 +1,4 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { itemBudget } from '../routing/router.ts'
 import { sanitizeVerifierText } from './session.ts'
 
 /**
@@ -37,6 +36,11 @@ export interface WorkspaceEvidenceBudget {
  * and therefore the score cache key — reproducible.
  */
 export const MAX_WORKSPACE_FILES = 8
+
+/** Divides one shared character budget across the items that must fit in it. */
+export function itemBudget(count: number, maxItemChars: number, maxInputChars: number): number {
+  return Math.max(1, Math.min(maxItemChars, Math.floor(maxInputChars / Math.max(1, count))))
+}
 
 /** The `workspace/changes` event the evidence is read from. */
 interface ChangeEvent { seq: number; turn?: number }

@@ -1,7 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
 // Supplies the `'llm-verifier'` MessageSourceMap member that the injected messages below name.
 import type {} from './message-source.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -15,15 +14,8 @@ import { VerifierEngine, mergeRunStats, normalizeCriteria, partialStats, type Ju
 import { loadVerifierImages } from '../judge/images.ts'
 import { extractSession, sanitizeVerifierText, sessionEvents, sessionModelTarget, type SessionExtraction } from '../transcript/session.ts'
 import { CriteriaResolver, type ResolvedCriteria } from '../config/criteria.ts'
-import { analyzeAutoTask, automaticFeedback, compareRouteFeedbackDetail, failedAcceptanceCriteria, inspectUserInteractionPause, isSubagentSession, planModeActive, selectRouteFeedbackDetail, sessionAccepted, MAX_ROUTE_FEEDBACK_CHARS, type AcceptanceCriterion, type RoutedCandidateRef } from '../routing/auto.ts'
-import { AutoVerifierRouter, analyzeStructuredRoute, boundDecision, buildSemanticRouteView, estimateRoutedCalls, inspectDeliveryPhase, inspectRecoverySignal, latestDirectUserSeq, nextDiagnosticCycleId, parseSemanticRoute, routedRepeats, semanticDecision, semanticReferencesVisible, semanticRouteHint, type CandidateArtifact, type Reservation, type RouteDecision, type RoutedAgent, type RoutedVerifierKind, type SemanticRouteView } from '../routing/router.ts'
-import { VerifierActivities, createActivityObserver, type ActivityView } from '../telemetry/verifier-activity.ts'
-import { ProcessCycleStore, ProcessSelector, resolveProcessFile, type ProcessCycleReport } from '../process/process-selection.ts'
-import { IoTController } from '../iot/index.ts'
 import { DEFAULT_GROUND_TRUTH_NOTE, EMPTY_WORK_BASELINE, PROPOSAL_CRITERIA, buildPairwisePrompt, extractScore, renderDiagnostics, type Diagnostic, type ReviewStage } from '../scoring/core.ts'
-import { parseVerdictLetter } from '../gates/verdict.ts'
-import { inspectTeamTasks, buildTeamTaskVerificationPrompt } from '../gates/team-gate.ts'
-import { StatisticsStore, emptyRunStats, errorDetails, mergeStatisticsOverviews, parseStatisticsQuery, resolveStatisticsFile, summarizeVerdict, type RouteObservation, type StatisticsOverview, type VerdictSummary, type VerifierToolName } from '../telemetry/statistics.ts'
+import { StatisticsStore, emptyRunStats, errorDetails, mergeStatisticsOverviews, parseStatisticsQuery, resolveStatisticsFile, summarizeVerdict, type StatisticsOverview, type VerdictSummary, type VerifierToolName } from '../telemetry/statistics.ts'
 import { resolveTopicDataDir, type SessionArtifactLocator } from '../transcript/topic-storage.ts'
 import { DecisionStore, boundDecisionCalls, resolveDecisionsFile, type DecisionCall, type DecisionRecord, type DecisionTrace } from '../telemetry/decisions.ts'
 import { PriceResolver, costUsd } from '../judge/pricing.ts'
@@ -38,11 +30,7 @@ export * from '../engine/cache.ts'
 export * from '../telemetry/statistics.ts'
 export * from '../transcript/topic-storage.ts'
 export * from '../telemetry/decisions.ts'
-export * from '../routing/auto.ts'
-export * from '../routing/router.ts'
 export * from '../judge/pricing.ts'
-export * from '../gates/verdict.ts'
-export * from '../gates/team-gate.ts'
 export * from '../transcript/workspace.ts'
 export { callVerifier, RequestLimiter, type VerifierClientConfig, type VerifierImage, type UsageStats, type VerifierCompletion } from '../judge/caller.ts'
 
@@ -110,12 +98,10 @@ const EXPLICIT_MAX_TOTAL_CHARS = 240_000
 const EXPLICIT_MIN_TOTAL_CHARS = 120_000
 const MAX_EXPLICIT_CANDIDATES = 16
 const MAX_EXPLICIT_PLANNED_CALLS = 500
-/** Recovery-mode allowance: one process-selection cycle per task (D5, D9). */
-const MAX_PROCESS_PER_TASK = 1
-interface EvidenceBounds { autoRouteMaxItemChars: number; autoRouteMaxInputChars: number }
-function explicitItemChars(selected: EvidenceBounds): number { return Math.max(selected.autoRouteMaxItemChars, EXPLICIT_MIN_ITEM_CHARS) }
-function explicitBudget(selected: EvidenceBounds): number { return Math.min(Math.max(selected.autoRouteMaxInputChars * 2, EXPLICIT_MIN_TOTAL_CHARS), EXPLICIT_MAX_TOTAL_CHARS) }
-function explicitCandidateLimit(selected: EvidenceBounds & { autoRouteMaxCandidates: number }): number { return Math.max(selected.autoRouteMaxCandidates, MAX_EXPLICIT_CANDIDATES) }
+interface EvidenceBounds { evidenceMaxItemChars: number; evidenceMaxInputChars: number }
+function explicitItemChars(selected: EvidenceBounds): number { return Math.max(selected.evidenceMaxItemChars, EXPLICIT_MIN_ITEM_CHARS) }
+function explicitBudget(selected: EvidenceBounds): number { return Math.min(Math.max(selected.evidenceMaxInputChars * 2, EXPLICIT_MIN_TOTAL_CHARS), EXPLICIT_MAX_TOTAL_CHARS) }
+function explicitCandidateLimit(): number { return MAX_EXPLICIT_CANDIDATES }
 /**
  * Worst-case tournament pairs for a selection of `count` candidates.
  *
@@ -176,77 +162,13 @@ const PROBE_B = 'The test should pass now.'
 
 /** Bound the probe: a diagnostics button must not sit on the configured 5-minute timeout plus retries. */
 const PROBE_TIMEOUT_MS = 30000
-interface SessionVerificationResult { sessionId: string; problem: string; score: number; baselineScore: number; winner: 'A' | 'B' | 'tie'; criteria: AcceptanceCriterion[]; /** Located findings of the acceptance comparison; empty means "nothing locatable was reported". */ diagnostics: Diagnostic[]; fromSeq: number; toSeq: number; omittedCharacters: number; calls: number; stats: RunStats; judges: JudgeScore[]; agreement: number }
-
-/**
- * Probe live Agent and Job registries for delegated work owned by the agent that remains active.
- *
- * Catalog readers are not execution-state APIs: `listChildren()` returns durable identities, while
- * `listDescendants().activity` reports Session residency rather than unfinished work. Runtime probes
- * gracefully degrade when a registry is missing; the Session log remains the other evidence source.
- * @param ctx - plugin Context.
- * @param agent - calling Agent.
- * @param signal - cancellation signal.
- * @returns True when live subagents or legacy Job-backed subagents are actively running.
- */
-export async function hasLiveActiveSubagents(ctx: Context, agent: RoutedAgent, signal?: AbortSignal): Promise<boolean> {
-  if (signal?.aborted) return false
-  try {
-    const agentService = (typeof ctx.get === 'function' ? ctx.get('agents') : undefined)
-      ?? (ctx as unknown as { agents?: unknown }).agents
-    const registry = agentService as { list?(): readonly Agent[] } | undefined
-    if (typeof registry?.list === 'function') {
-      const childrenOf = new Map<unknown, Agent[]>()
-      for (const child of registry.list()) {
-        const { parentSession, origin } = child.session.header
-        if (parentSession === undefined || origin !== 'subagent') continue
-        const siblings = childrenOf.get(parentSession) ?? []
-        siblings.push(child)
-        childrenOf.set(parentSession, siblings)
-      }
-      const pending: unknown[] = [agent.id]
-      const visited = new Set<unknown>()
-      while (pending.length > 0) {
-        const parentId = pending.shift()
-        if (visited.has(parentId)) continue
-        visited.add(parentId)
-        for (const child of childrenOf.get(parentId) ?? []) {
-          if (child.status === 'running') return true
-          pending.push(child.id)
-        }
-      }
-    }
-  } catch {
-    // Probe fails safely
-  }
-  try {
-    const jobsService = (typeof ctx.get === 'function' ? ctx.get('jobs') : undefined)
-      ?? (ctx as unknown as { jobs?: unknown }).jobs
-    const jobs = jobsService as {
-      list?(owner?: unknown): readonly { status?: string; kind?: string }[]
-    } | undefined
-    if (typeof jobs?.list === 'function') {
-      const list = jobs.list(agent.id)
-      if (Array.isArray(list) && list.some(job => (job.status === 'running' || job.status === 'stopping') && (job.kind === 'subagent' || job.kind === undefined))) {
-        return true
-      }
-    }
-  } catch {
-    // Probe fails safely
-  }
-  return false
-}
+interface SessionVerificationResult { sessionId: string; problem: string; score: number; baselineScore: number; winner: 'A' | 'B' | 'tie'; criteria: Array<{ id: string; name?: string; score: number }>; /** Located findings of the acceptance comparison; empty means "nothing locatable was reported". */ diagnostics: Diagnostic[]; fromSeq: number; toSeq: number; omittedCharacters: number; calls: number; stats: RunStats; judges: JudgeScore[]; agreement: number }
 
 export function apply(ctx: Context, config: Config = {}): void {
   const services = ctx as Context & { attachments: AttachmentStore; connection: HostConnectionHandle; sessionPersistence: SessionArtifactLocator & { list(signal?: AbortSignal): Promise<readonly unknown[]> } }
   const entry = resolveConfig(config)
   let limiter = new RequestLimiter(entry.maxConcurrency)
-  // Settings changes invalidate unconsumed process-selection intents (D9); indirected through a holder because the selector is constructed later in this closure.
-  let clearProcessIntents: () => void = () => {}
-  const current = installVerifierSettings(ctx, entry, () => { limiter = new RequestLimiter(current().maxConcurrency); clearProcessIntents() })
-  // In-memory UI activity table for the chat chip (D9, D15).
-  const activities = new VerifierActivities()
-  const autoRouter = new AutoVerifierRouter(createActivityObserver(activities))
+  const current = installVerifierSettings(ctx, entry, () => { limiter = new RequestLimiter(current().maxConcurrency) })
   // Automatic judge pricing: typed rates win, otherwise the installed pi-ai catalog and (when
   // enabled) the models.dev snapshot. One resolver per plugin instance keeps both tables cached.
   const priceResolver = new PriceResolver()
@@ -273,7 +195,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     online: selected.autoPriceOnline,
     ...(selected.priceProviderOverride ? { overrideProvider: selected.priceProviderOverride } : {}),
   })
-  const topics = new Map<string, { dataDir: string; cache: ScoreCache; capabilities: TopLogprobCapabilityCache; flights: SingleFlight<{ value: CachedPairScore; hit: boolean }>; statistics: StatisticsStore; decisions: DecisionStore; process: ProcessCycleStore }>()
+  const topics = new Map<string, { dataDir: string; cache: ScoreCache; capabilities: TopLogprobCapabilityCache; flights: SingleFlight<{ value: CachedPairScore; hit: boolean }>; statistics: StatisticsStore; decisions: DecisionStore }>()
   const topic = (header: SessionHeader) => {
     const selected = current()
     const dataDir = resolveTopicDataDir(services.sessionPersistence, header, selected.cacheDir)
@@ -281,7 +203,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     const existing = topics.get(id)
     if (existing?.dataDir === dataDir) return existing
     const cacheFile = resolveCacheFile(dataDir)
-    const created = { dataDir, cache: new ScoreCache(cacheFile, selected.cacheMaxEntries), capabilities: new TopLogprobCapabilityCache(resolveCapabilityFile(dataDir)), flights: new SingleFlight<{ value: CachedPairScore; hit: boolean }>(), statistics: new StatisticsStore(resolveStatisticsFile(cacheFile)), decisions: new DecisionStore(resolveDecisionsFile(cacheFile)), process: new ProcessCycleStore(resolveProcessFile(cacheFile)) }
+    const created = { dataDir, cache: new ScoreCache(cacheFile, selected.cacheMaxEntries), capabilities: new TopLogprobCapabilityCache(resolveCapabilityFile(dataDir)), flights: new SingleFlight<{ value: CachedPairScore; hit: boolean }>(), statistics: new StatisticsStore(resolveStatisticsFile(cacheFile)), decisions: new DecisionStore(resolveDecisionsFile(cacheFile)) }
     topics.set(id, created)
     return created
   }
@@ -384,11 +306,10 @@ export function apply(ctx: Context, config: Config = {}): void {
   const verdictFrom = (toolName: VerifierToolName, value: unknown, phase: string) => {
     const selected = current()
     return summarizeVerdict(toolName, value, phase, {
-      autoVerifyThreshold: selected.autoVerifyThreshold,
-      autoTrackCompletionThreshold: selected.autoTrackCompletionThreshold,
+      acceptanceThreshold: selected.acceptanceThreshold,
     })
   }
-  const record = async <T>(toolName: VerifierToolName, agent: Agent, operation: (trace?: DecisionTrace) => Promise<{ result: T; selected: { provider: string; model: string } }>, phase = 'explicit', observation?: RouteObservation): Promise<T & { provider: string; model: string }> => {
+  const record = async <T>(toolName: VerifierToolName, agent: Agent, operation: (trace?: DecisionTrace) => Promise<{ result: T; selected: { provider: string; model: string } }>, phase = 'explicit'): Promise<T & { provider: string; model: string }> => {
     const startedAt = Date.now()
     let selected: { provider: string; model: string } = current()
     const topicEntry = topic(agent.session.header)
@@ -407,7 +328,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       // rows and asks for "the snapshot of this row" by the id it was listed under. Two
       // independently generated uuids made every lookup miss, and the panel then reported the
       // snapshot as pruned / never captured even though it was sitting in the topic's sidecar.
-      const invocation = await statistics.record({ toolName, sessionId: String(agent.id), startedAt, success: true, provider: selected.provider, model: selected.model, stats: statsFrom(value), verdict: verdictFrom(toolName, value, phase), ...(observation ? { route: observation } : {}) }).catch(() => undefined)
+      const invocation = await statistics.record({ toolName, sessionId: String(agent.id), startedAt, success: true, provider: selected.provider, model: selected.model, stats: statsFrom(value), verdict: verdictFrom(toolName, value, phase) }).catch(() => undefined)
       // Order by label before storing: the engine reports calls as they complete, so a concurrent
       // fan-out reports them in network order. Sorting makes "which calls are in the snapshot"
       // reproducible even when the record has to bound its text.
@@ -425,63 +346,22 @@ export function apply(ctx: Context, config: Config = {}): void {
       const failedStats: RunStats = partial === undefined
         ? (attempts > 0 ? { ...emptyRunStats(), attempts, retries: Math.max(0, attempts - 1), usageIncomplete: true } : emptyRunStats())
         : { ...partial, usageIncomplete: true }
-      await statistics.record({ toolName, sessionId: String(agent.id), startedAt, success: false, ...details, provider: selected.provider, model: selected.model, stats: failedStats, verdict: { phase, outcome: 'error' }, ...(observation ? { route: failedStats.usageIncomplete === true ? { ...observation, usageIncomplete: true } : observation } : {}) }).catch(() => {})
+      await statistics.record({ toolName, sessionId: String(agent.id), startedAt, success: false, ...details, provider: selected.provider, model: selected.model, stats: failedStats, verdict: { phase, outcome: 'error' } }).catch(() => {})
       throw error
     }
   }
-  /** The registered tool each routable decision kind maps to. */
-  const ROUTED_TOOL_BY_KIND: Record<RoutedVerifierKind, VerifierToolName> = { compare: 'verifier_compare', select: 'verifier_select', track: 'verifier_track' }
-  /**
-   * Record a routed decision the plugin built but could not execute.
-   *
-   * A decision rejected by the evidence caps (or one whose semantic references
-   * disappeared) used to vanish without a trace: the dashboard showed a task that
-   * was never verified and gave no reason why. Nothing failed here — no model call
-   * was made — so the row is a successful invocation carrying an explanatory verdict.
-   * @param agent - Agent whose task produced the decision.
-   * @param kind - The routed decision kind that was dropped.
-   * @param phase - Routing phase that produced it (structured | semantic).
-   * @param outcome - Why it was dropped.
-   */
-  const recordSkippedRoute = async (agent: Agent, kind: RoutedVerifierKind | 'none' | 'final', phase: string, outcome: string, observation?: RouteObservation): Promise<void> => {
-    const selected = current()
-    await topic(agent.session.header).statistics.record({
-      toolName: kind === 'none' ? 'verifier_route_classify' : kind === 'final' ? 'verifier_current_session' : ROUTED_TOOL_BY_KIND[kind],
-      sessionId: String(agent.id),
-      startedAt: Date.now(),
-      success: true,
-      provider: selected.provider,
-      model: selected.model,
-      stats: emptyRunStats(),
-      verdict: { phase, outcome },
-      ...(observation ? { route: observation } : {}),
-    }).catch(() => {})
-  }
-  /**
-   * Route cycles that never reached a reservation still need an id for the observation.
-   *
-   * Deliberately NOT the router's reservation serial: these rows carry no model call and a
-   * shared id namespace would let a reader mistake a diagnostic row for a purchased cycle.
-   */
-  const nextCycleId = nextDiagnosticCycleId
-  /** Evidence-budget counts of one bounded semantic routing view (D10). */
-  const viewObservation = (view: SemanticRouteView): Pick<RouteObservation, 'evidenceKept' | 'evidenceOmitted' | 'evidenceChars'> => ({
-    evidenceKept: view.candidateCallIds.size + view.checkpointSeqs.size,
-    evidenceOmitted: view.omitted,
-    evidenceChars: view.evidenceChars,
-  })
   /** Host-observed workspace changes inside the reviewed range, degraded to undefined on any failure (D10). */
   const workspaceEvidence = async (agent: Agent, extracted: SessionExtraction, signal: AbortSignal): Promise<string | undefined> => {
     const selected = current()
-    if (!selected.autoWorkspaceEvidence) return undefined
+    if (!selected.workspaceEvidence) return undefined
     const source = probeWorkspaceChanges(ctx)
     if (source === undefined) return undefined
     // Only the changes inside the range being reviewed: a later turn's edits are not evidence for
     // (nor against) the work this verification reads.
     const events = sessionEvents(agent.session).filter(event => event.seq >= extracted.fromSeq && event.seq <= extracted.toSeq)
     const rendered = await renderWorkspaceChanges(events, String(agent.id), source, {
-      maxItemChars: selected.autoRouteMaxItemChars,
-      maxInputChars: selected.autoRouteMaxInputChars,
+      maxItemChars: selected.evidenceMaxItemChars,
+      maxInputChars: selected.evidenceMaxInputChars,
       warn: message => ctx.logger.warn(message),
     }, signal).catch(error => {
       ctx.logger.warn('llm-verifier workspace evidence unavailable: ' + (error instanceof Error ? error.message : String(error)))
@@ -489,337 +369,21 @@ export function apply(ctx: Context, config: Config = {}): void {
     })
     return rendered.trim() === '' ? undefined : rendered
   }
-  const verifySession = async (agent: Agent, options: SessionVerificationOptions, signal: AbortSignal, phase = 'explicit', rubricOverride?: ResolvedCriteria, observation?: RouteObservation): Promise<SessionVerificationResult & { provider: string; model: string }> => record('verifier_current_session', agent, async (trace) => {
+  const verifySession = async (agent: Agent, options: SessionVerificationOptions, signal: AbortSignal): Promise<SessionVerificationResult & { provider: string; model: string }> => record('verifier_current_session', agent, async (trace) => {
     const extracted = await extractSession(agent, async (ref: ImageAttachmentRef) => { const stored = await services.attachments.readImage(ref, signal); return { data: stored.data, mediaType: stored.ref.mediaType } }, { fromSeq: options.fromSeq, toSeq: options.toSeq, includeAssistantText: options.includeAssistantText, redactPatterns: options.redactPatterns, maxChars: options.maxChars })
     if (!extracted.problem.trim()) throw new Error('llm-verifier: no direct user task found in the selected session range — widen from_seq so the task statement is included')
     const evidence = await workspaceEvidence(agent, extracted, signal)
     const { verifier, selected } = await engine(agent)
-    const rubric = rubricOverride ?? await configuredCriteria()
+    const rubric = await configuredCriteria()
     const repeats = positive(options.repeats, 2, 'repeats')
     // An EXPLICIT call needs its own ceiling: the tool is model-driven, so a large rubric
     // times repeats times judges could spend thousands of calls before returning anything.
-    // The automatic final gate is already metered by the route policy, so it is exempt.
-    if (phase === 'explicit') {
-      const planned = rubric.criteria.length * repeats * selected.judges.length
-      if (planned > MAX_EXPLICIT_PLANNED_CALLS) throw new Error('llm-verifier: this session verification would issue about ' + planned + ' judge calls; reduce repeats, criteria or judges')
-    }
+    const planned = rubric.criteria.length * repeats * selected.judges.length
+    if (planned > MAX_EXPLICIT_PLANNED_CALLS) throw new Error('llm-verifier: this session verification would issue about ' + planned + ' judge calls; reduce repeats, criteria or judges')
     const compared = await verifier.compare({ problem: extracted.problem, candidateA: extracted.trace, candidateB: EMPTY_WORK_BASELINE, ...(evidence === undefined ? {} : { context: evidence }), criteria: rubric.criteria, ...(rubric.groundTruthNote ? { groundTruthNote: rubric.groundTruthNote } : {}), repeats, images: extracted.images, ...(trace ? { trace } : {}) }, signal)
     const result: SessionVerificationResult = { sessionId: extracted.sessionId, problem: extracted.problem, score: compared.scoreA, baselineScore: compared.scoreB, winner: compared.winner, criteria: compared.criteria.map(row => ({ id: row.id, name: row.name, score: row.scoreA })), diagnostics: compared.diagnostics, fromSeq: extracted.fromSeq, toSeq: extracted.toSeq, omittedCharacters: extracted.omittedCharacters, calls: compared.calls, stats: compared.stats, judges: compared.judges, agreement: compared.agreement }
     return { result, selected }
-  }, phase, observation)
-  const compareCandidates = async (agent: Agent, problem: string, candidateA: string, candidateB: string, repeats: number, signal: AbortSignal, rubric: ResolvedCriteria, routedImages: readonly import('../judge/caller.ts').VerifierImage[] = [], phase = 'explicit', observation?: RouteObservation, reviewStage: ReviewStage = 'artifact') => record('verifier_compare', agent, async (trace) => {
-    const { verifier, selected } = await engine(agent)
-    return { result: await verifier.compare({ problem, candidateA, candidateB, criteria: rubric.criteria, ...(rubric.groundTruthNote ? { groundTruthNote: rubric.groundTruthNote } : {}), repeats, reviewStage, domain: rubric.source, images: routedImages, ...(trace ? { trace } : {}) }, signal), selected }
-  }, phase, observation)
-  const selectCandidates = async (agent: Agent, problem: string, candidates: readonly string[], repeats: number, signal: AbortSignal, rubric: ResolvedCriteria, routedImages: readonly import('../judge/caller.ts').VerifierImage[] = [], phase = 'explicit', observation?: RouteObservation, reviewStage: ReviewStage = 'artifact') => record('verifier_select', agent, async (trace) => {
-    const { verifier, selected } = await engine(agent)
-    return { result: await verifier.select({ problem, candidates, criteria: rubric.criteria, ...(rubric.groundTruthNote ? { groundTruthNote: rubric.groundTruthNote } : {}), repeats, pivots: Math.min(2, candidates.length), seed: 0, reviewStage, domain: rubric.source, images: routedImages, ...(trace ? { trace } : {}) }, signal), selected }
-  }, phase, observation)
-  const trackProgress = async (agent: Agent, problem: string, steps: readonly string[], checkpoints: readonly number[], repeats: number, signal: AbortSignal, routedImages: readonly import('../judge/caller.ts').VerifierImage[] = [], phase = 'explicit', observation?: RouteObservation) => record('verifier_track', agent, async (trace) => {
-    const { verifier, selected } = await engine(agent)
-    return { result: await verifier.track(problem, steps, checkpoints, repeats, signal, routedImages, trace), selected }
-  }, phase, observation)
-  const classifyRoute = async (agent: Agent, prompt: string, signal: AbortSignal, phase: string, observation?: RouteObservation) => record('verifier_route_classify', agent, async (trace) => {
-    const { verifier, selected, prices } = await engine(agent)
-    const completion = await callVerifierText(verifier.client, prompt, signal)
-    trace?.({ label: 'route classify', channel: completion.scoringMode, prompt, output: completion.text })
-    const stats: RunStats = { ...completion.usage, cacheHits: 0, cacheMisses: 0, estimatedCostUsd: costUsd(completion.usage, prices), topLogprobScores: 0, explicitTagScores: 1 }
-    return { result: { text: completion.text, stats }, selected }
-  }, phase, observation)
-  const extractTask = async (agent: Agent, fromSeq: number, toSeq: number, maxChars: number, signal: AbortSignal) => extractSession(agent, async (ref: ImageAttachmentRef) => { const stored = await services.attachments.readImage(ref, signal); return { data: stored.data, mediaType: stored.ref.mediaType } }, { fromSeq, toSeq, includeAssistantText: true, maxChars })
-  // Independent process-cycle allowance per task (D5, D9).
-  const processAllowance = (selected: ReturnType<typeof current>): number =>
-    selected.autoProcessSelection === 'every-step' ? selected.maxProcessCyclesPerTask : MAX_PROCESS_PER_TASK
-  const routePolicy = (selected: ReturnType<typeof current>, minFinalModelCalls: number) => ({ mode: selected.autoVerifyMode, minConfidence: selected.autoRouteMinConfidence, maxCandidates: selected.autoRouteMaxCandidates, maxRoutePerTask: selected.autoRouteMaxPerTask, maxRoutePerSession: selected.autoRouteMaxPerSession, maxFinalPerTask: selected.autoVerifyMaxPerTask, maxFinalPerSession: selected.autoVerifyMaxPerSession, maxModelCallsPerTask: selected.autoMaxModelCallsPerTask, maxModelCallsPerSession: selected.autoMaxModelCallsPerSession, maxInputChars: selected.autoRouteMaxInputChars, maxItemChars: selected.autoRouteMaxItemChars, minFinalModelCalls, maxProcessPerTask: processAllowance(selected) })
-  const processPolicy = async () => routePolicy(current(), (await configuredCriteria()).criteria.length * current().autoVerifyFinalRepeats * current().judges.length)
-  /** One candidate's locator for automatic feedback: label plus identity/event position, never its text. */
-  const candidateRef = (candidate: CandidateArtifact): RoutedCandidateRef => ({ label: candidate.label, id: candidate.id, fromSeq: candidate.fromSeq, toSeq: candidate.toSeq })
-  /** Append a v2 workflow candidate group's scope annotation, bounded by the shared feedback budget. */
-  const withScope = (detail: string, scope: string | undefined): string => scope === undefined
-    ? detail
-    : sanitizeVerifierText(detail + '\nCandidate group scope: ' + scope, MAX_ROUTE_FEEDBACK_CHARS)
-  /** Wrap a routed result for steering under the shared feedback budget. */
-  const routeFeedback = (decision: RouteDecision, detail: string) => createUserMessage({ content: [{ type: 'text' as const, text: sanitizeVerifierText('[Automatic verifier routing: ' + decision.kind + ']\n' + detail + '\nUse this independent result to continue the actual task. Do not merely restate the ranking or progress score; implement, correct, and verify the required work.', MAX_ROUTE_FEEDBACK_CHARS) }], source: { kind: 'llm-verifier' as const, form: 'notice' as const, summary: 'Automatic verifier routed ' + decision.kind } })
-
-  /**
-   * Early candidate review for `agent/pre-step` (D7): scores a finished trusted workflow
-   * candidate envelope before the next model request so the choice shapes the current step,
-   * sharing the router reservation with the stop boundary so each set is scored at most once.
-   */
-  const earlyCandidateReview = async (agent: Agent, signal: AbortSignal): Promise<ReturnType<typeof routeFeedback> | undefined> => {
-    const selected = current()
-    // First version is smart-only: strict keeps its stop-boundary blocking semantics, and
-    // manual has no automatic routing to move.
-    if (!selected.enabled || selected.autoVerifyMode !== 'smart') return undefined
-    const events = sessionEvents(agent.session)
-    const taskStartSeq = latestDirectUserSeq(events)
-    if (taskStartSeq === undefined) return undefined
-    const admittedLastSeq = events.at(-1)?.seq ?? -1
-    const snapshot = events.filter(event => event.seq <= admittedLastSeq)
-    const decision = analyzeStructuredRoute(snapshot, selected.autoRouteMaxCandidates, selected.autoRouteMaxItemChars, selected.autoRouteMaxInputChars, { processed: fingerprint => autoRouter.completedFingerprint(agent, fingerprint) })
-    // Track is the stop boundary's business: a progress score cannot change the next action.
-    if (decision === undefined || decision.kind === 'track') return undefined
-    const policy = routePolicy(selected, (await configuredCriteria()).criteria.length * selected.autoVerifyFinalRepeats * selected.judges.length)
-    // boundDecision widens back to RouteDecision, so the track exclusion is re-stated here.
-    const bounded = boundDecision(decision, policy)
-    if (bounded === undefined || bounded.kind === 'track') return undefined
-    const rubric = await configuredCriteria()
-    const repeats = routedRepeats(bounded, selected.autoVerifyRepeats, selected.autoTrackRepeats)
-    const expectedCalls = estimateRoutedCalls(bounded, repeats, rubric.criteria.length) * selected.judges.length
-    // The same reservation the stop boundary would take: an already-routed object, an
-    // in-flight review or a spent budget all refuse here, and smart simply continues.
-    const reservation = autoRouter.reserve(agent, bounded.kind, bounded.fingerprint, expectedCalls, policy)
-    if (reservation === undefined) return undefined
-    const stillCurrent = () => !signal.aborted && (sessionEvents(agent.session).at(-1)?.seq ?? -1) === admittedLastSeq
-    const observation: RouteObservation = { cycleId: reservation.id, trigger: 'pre-step', stage: 'execution', destination: bounded.kind, attempt: reservation.attempt, reservedCalls: reservation.expectedCalls }
-    try {
-      const extracted = await extractTask(agent, taskStartSeq, admittedLastSeq, selected.autoVerifyMaxChars, signal)
-      if (!stillCurrent()) { autoRouter.fail(agent, reservation, false); return undefined }
-      const stage = bounded.candidates[0]!.reviewStage
-      if (bounded.kind === 'compare') {
-        const result = await compareCandidates(agent, extracted.problem, bounded.candidates[0].content, bounded.candidates[1].content, repeats, signal, rubric, extracted.images, 'compare', observation, stage)
-        if (!stillCurrent()) { autoRouter.fail(agent, reservation, false); return undefined }
-        if (!autoRouter.commit(agent, reservation, admittedLastSeq)) return undefined
-        return routeFeedback(bounded, withScope(compareRouteFeedbackDetail(
-          [candidateRef(bounded.candidates[0]), candidateRef(bounded.candidates[1])],
-          { winner: result.winner, scoreA: result.scoreA, scoreB: result.scoreB, ...(result.identical === true ? { identical: true } : {}) },
-          MAX_ROUTE_FEEDBACK_CHARS,
-          stage,
-        ), bounded.scope))
-      }
-      const result = await selectCandidates(agent, extracted.problem, bounded.candidates.map(candidate => candidate.content), repeats, signal, rubric, extracted.images, 'select', observation, stage)
-      if (!stillCurrent()) { autoRouter.fail(agent, reservation, false); return undefined }
-      if (!autoRouter.commit(agent, reservation, admittedLastSeq)) return undefined
-      return routeFeedback(bounded, withScope(selectRouteFeedbackDetail(
-        bounded.candidates.map(candidateRef),
-        { index: result.index, ranking: result.ranking, scores: result.scores, ...(result.identical === true ? { identical: true } : {}) },
-        MAX_ROUTE_FEEDBACK_CHARS,
-        stage,
-      ), bounded.scope))
-    } catch (error) {
-      autoRouter.fail(agent, reservation, false)
-      ctx.logger.warn('llm-verifier early candidate review failed; leaving the step to the stop-boundary fallback: ' + (error instanceof Error ? error.message : String(error)))
-      return undefined
-    }
-  }
-
-  /** Request-level process selector (D9): reads live settings and budget on every decision point and reports one statistics row per cycle. */
-  const processSelector = new ProcessSelector({
-    settings: () => {
-      const selected = current()
-      return {
-        // Anything but the explicit 'off' arm may enter the path; the mode's own trigger decides
-        // WHETHER an intent was registered, so the selector must not second-guess the mode here.
-        active: selected.enabled && selected.autoProcessSelection !== 'off',
-        smart: selected.autoVerifyMode === 'smart',
-        timeoutMs: selected.timeoutMs,
-        maxItemChars: selected.autoRouteMaxItemChars,
-        maxInputChars: selected.autoRouteMaxInputChars,
-        alternativeModel: selected.autoProcessAlternativeModel,
-        candidates: selected.autoProcessCandidates,
-      }
-    },
-    // The same sanitizer every other judge input goes through. A candidate reply is untrusted text
-    // like any other: redacting only the saved snapshot would still send a live credential to the
-    // judge prompt.
-    sanitize: (text, maxChars) => sanitizeVerifierText(text, maxChars),
-    policy: processPolicy,
-    router: () => autoRouter,
-    activities,
-    store: agent => topic((agent as Agent).session.header).process,
-    // The whole task, not just the user's question: the judge has to judge whether the next step
-    // addresses the REAL failure, which needs the constraints the request was made under, the
-    // execution trace and the failed verification runs that triggered this cycle.
-    taskStatement: async (agent, fromSeq, signal) => {
-      const target = agent as Agent
-      const toSeq = sessionEvents(target.session).at(-1)?.seq ?? fromSeq
-      const extracted = await extractTask(target, fromSeq, toSeq, current().autoVerifyMaxChars, signal)
-      return { problem: extracted.problem, evidence: extracted.trace }
-    },
-    current: intent => latestDirectUserSeq(sessionEvents((intent.agent as Agent).session)) === intent.taskStartSeq,
-    stream: options => ctx.llm.stream(options),
-    judges: () => current().judges.length,
-    compare: async request => {
-      const agent = request.agent as Agent
-      const { verifier, selected } = await engine(agent)
-      const calls: DecisionCall[] = []
-      const trace: DecisionTrace | undefined = current().captureDecisions ? call => { calls.push(call) } : undefined
-      const startedAt = Date.now()
-      const result = await verifier.compare({
-        problem: request.problem,
-        candidateA: request.candidateA,
-        candidateB: request.candidateB,
-        ...(request.context === undefined ? {} : { context: request.context }),
-        criteria: request.criteria,
-        repeats: request.repeats,
-        reviewStage: 'proposal',
-        ...(trace ? { trace } : {}),
-      }, request.signal)
-      // The decision snapshot is written here, but the STATISTICS row is written once for the whole
-      // cycle (see record below): a second row would count the same judge calls twice.
-      const snapshot = calls.length === 0 ? undefined : await topic(agent.session.header).decisions.record({
-        toolName: 'verifier_compare',
-        phase: 'process',
-        startedAt,
-        provider: selected.provider,
-        model: selected.model,
-        calls: boundDecisionCalls([...calls].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0))),
-      }).catch(() => undefined)
-      // This cycle's statistics row is written later (once the winner is known), so the snapshot
-      // hands its id forward and that row is stored under it: the dashboard asks for a row's
-      // snapshot BY the id it listed the row with.
-      return snapshot === undefined ? result : { ...result, decisionId: snapshot.id }
-    },
-    // The tournament seam. Optional by construction: it is only reached when autoProcessCandidates
-    // asks for more than two candidates, and a cycle without it compares one pair instead.
-    select: async request => {
-      const agent = request.agent as Agent
-      const { verifier, selected } = await engine(agent)
-      const calls: DecisionCall[] = []
-      const trace: DecisionTrace | undefined = current().captureDecisions ? call => { calls.push(call) } : undefined
-      const startedAt = Date.now()
-      const result = await verifier.select({
-        problem: request.problem,
-        candidates: request.candidates,
-        ...(request.context === undefined ? {} : { context: request.context }),
-        criteria: request.criteria,
-        repeats: request.repeats,
-        reviewStage: 'proposal',
-        ...(trace ? { trace } : {}),
-      }, request.signal)
-      // One decision snapshot, one statistics row for the whole cycle — exactly like the pair path.
-      const snapshot = calls.length === 0 ? undefined : await topic(agent.session.header).decisions.record({
-        toolName: 'verifier_select',
-        phase: 'process',
-        startedAt,
-        provider: selected.provider,
-        model: selected.model,
-        calls: boundDecisionCalls([...calls].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0))),
-      }).catch(() => undefined)
-      // Same id hand-off as the pairwise path: one statistics row, one snapshot, one shared id.
-      return snapshot === undefined ? result : { ...result, decisionId: snapshot.id }
-    },
-    record: async (report: ProcessCycleReport) => {
-      const agent = report.agent as Agent
-      const selected = current()
-      // Price the cycle's combined generation + judge tokens under the primary judge's rate table (D13).
-      const stats: RunStats = {
-        ...report.usage,
-        estimatedCostUsd: costUsd(report.usage, await pricesFor(selected.provider, selected.model, selected)),
-      }
-      // The row is the SAME shape for both cycle sizes; only the tool name and the summarizer differ,
-      // so a tournament row still reports the process phase, the route observation and its usage.
-      const thresholds = {
-        autoVerifyThreshold: selected.autoVerifyThreshold,
-        autoTrackCompletionThreshold: selected.autoTrackCompletionThreshold,
-      }
-      const verdict: VerdictSummary = report.compare !== undefined
-        ? summarizeVerdict('verifier_compare', { ...report.compare, reviewStage: 'proposal', criteriaSource: 'process' }, 'process', thresholds)
-        : report.select !== undefined
-          ? summarizeVerdict('verifier_select', { ...report.select, reviewStage: 'proposal', criteriaSource: 'process' }, 'process', thresholds)
-          : { phase: 'process', outcome: report.outcome }
-      const failedCall = report.outcome === 'generation-failed' || report.outcome === 'comparison-failed'
-      await topic(agent.session.header).statistics.record({
-        // The snapshot of this cycle was already written while the comparison ran; the row adopts
-        // its id so the dashboard can fetch that snapshot from the row it lists.
-        ...(report.decisionId === undefined ? {} : { id: report.decisionId }),
-        toolName: report.select === undefined ? 'verifier_compare' : 'verifier_select',
-        sessionId: String(agent.id),
-        startedAt: report.startedAt,
-        success: !failedCall,
-        ...(report.error === undefined ? {} : { errorName: 'ProcessSelection', errorMessage: report.error }),
-        provider: selected.provider,
-        model: selected.model,
-        stats,
-        verdict,
-        route: report.observation,
-      }).catch(() => {})
-    },
-    /**
-     * Correct the statistics row of a cycle whose delivery changed after it was written.
-     *
-     * `route.replayed` means what the HOST received: leaving the intention in place would report a
-     * replacement that never happened and inflate the replacement rate. The cycle sidecar is
-     * corrected by the selector, which owns it.
-     */
-    correctDelivery: async correction => {
-      const target = correction.agent as Agent
-      await topic(target.session.header).statistics.amend(correction.cycleId, { outcome: correction.outcome, replayed: correction.replayed })
-    },
-    logger: { warn: message => ctx.logger.warn(message) },
-    now: () => Date.now(),
-    diagnosticCycleId: nextDiagnosticCycleId,
-  })
-  clearProcessIntents = () => processSelector.clearAll()
-
-  /**
-   * Auxiliary thinking: one compaction call per finished reasoning block of an enabled main route.
-   *
-   * ONE controller per plugin instance, created here — after the settings reader and the selector —
-   * because it owns per-session metrics. Settings are read live through `current()`, so switching
-   * the feature on or changing the level applies to the very next request without touching this
-   * object; the level's own `off` is the closed path, which is why the wiring below needs no second
-   * gate. `enabled` is deliberately NOT wired in: that switch governs the review tools only (D15).
-   */
-  const iot = new IoTController({
-    llm: ctx.llm,
-    settings: () => {
-      const selected = current()
-      return {
-        iotThinking: selected.iotThinking,
-        iotThinkingProvider: selected.iotThinkingProvider,
-        iotThinkingModel: selected.iotThinkingModel,
-        iotThinkingEffort: selected.iotThinkingEffort,
-        iotThinkingTargets: selected.iotThinkingTargets,
-      }
-    },
-    logger: { warn: message => ctx.logger.warn(message), info: message => ctx.logger.info(message) },
-  })
-
-  /**
-   * Arm one process-selection intent for the task's next main request (D9).
-   *
-   * Both the in-memory router counter and the durable sidecar must allow the cycle; an unreadable
-   * sidecar fails safe by declining to buy.
-   */
-  const registerProcessIntent = async (agent: Agent, signal: AbortSignal): Promise<void> => {
-    const selected = current()
-    const mode = selected.autoProcessSelection
-    if (!selected.enabled || mode === 'off' || selected.autoVerifyMode !== 'smart') return
-    if (signal.aborted) return
-    const sessionId = String(agent.id)
-    if (processSelector.pending(sessionId)) return
-    const events = sessionEvents(agent.session)
-    const taskStartSeq = latestDirectUserSeq(events)
-    if (taskStartSeq === undefined) return
-    // Two independent ledgers, and the purchase counts only when BOTH allow it. The in-memory router
-    // counter is authoritative within this process; the sidecar survives a plugin reload. The
-    // in-memory counter also counts every reservation the router GRANTED, while the sidecar counts
-    // every purchase that actually happened, so neither alone is the whole truth.
-    const inMemoryCycles = autoRouter.processAttemptCount(agent)
-    const lookup = await topic(agent.session.header).process.lookup(sessionId, taskStartSeq)
-    if (!lookup.ok) {
-      ctx.logger.warn('llm-verifier process selection: the cycle log could not be read (' + String(lookup.reason) + '); no cycle will be bought for this task')
-      return
-    }
-    const boughtCycles = Math.max(inMemoryCycles, lookup.count)
-    // Recovery mode is the original contract: one purchase per task, and only once the task has shown
-    // two consecutive failed verification runs. Both rules are enforced here so a task that already
-    // bought its cycle keeps passing its requests through untouched.
-    if (mode === 'recovery' && (boughtCycles > 0 || lookup.purchased)) return
-    // Every-step: no signal required, but the per-task allowance is a hard ceiling.
-    if (mode === 'every-step' && boughtCycles >= selected.maxProcessCyclesPerTask) return
-    // The recovery digest is optional context: recovery mode cannot register without it, while
-    // every-step uses it only when the condition happens to hold and the operator asked for it.
-    const recovery = inspectRecoverySignal(events, selected.autoRouteMaxItemChars)
-    if (mode === 'recovery' && recovery === undefined) return
-    // Handing the alternative the failure evidence is what makes it a differently informed attempt
-    // instead of a resample of a reply already shown to fail; the toggle exists so the controlled
-    // comparison can run the other arm.
-    const failureContext = selected.autoProcessFailureContext ? recovery?.failureContext : undefined
-    processSelector.register({ sessionId, agent, taskStartSeq, signal: recovery?.signature ?? 'every-step', registeredAt: Date.now(), lastSeq: events.at(-1)?.seq ?? taskStartSeq, ...(failureContext === undefined ? {} : { failureContext }) })
-  }
-
+  }, 'explicit')
   const handleStatisticsQuery = async (payload: unknown): Promise<{ ok: true; value: StatisticsOverview } | { ok: false; error: { code: 'bad-request'; message: string; details: { issues: never[] } } }> => {
     // A malformed range used to be swallowed by the Promise.allSettled fan-out below and
     // answered as an empty "success" with a NaN range, so validate the payload up front.
@@ -858,31 +422,6 @@ export function apply(ctx: Context, config: Config = {}): void {
   }
   /** Whether a payload asks for a decision snapshot instead of a statistics overview. */
   const isDecisionQuery = (payload: unknown): boolean => typeof payload === 'object' && payload !== null && (payload as { kind?: unknown }).kind === 'decision'
-
-  /** Whether a payload polls the session's live verifier/thinking activity for the chat chip (D9, D15). */
-  const isProcessQuery = (payload: unknown): boolean => typeof payload === 'object' && payload !== null && (payload as { kind?: unknown }).kind === 'process'
-
-  /**
-   * Read the in-flight / just-settled cycle of one session.
-   *
-   * In-memory state only: no sidecar read, no model call, nothing durable, so polling it cannot cost
-   * anything or change a verdict. A session with nothing to show answers with an empty object.
-   * @param payload - the RPC payload; `sessionId` is required.
-   * @returns The activity view, or a bad-request failure.
-   */
-  const handleProcessQuery = async (payload: unknown): Promise<{ ok: true; value: { sessionId: string } & ActivityView } | ReturnType<typeof rpcFailure>> => {
-    const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId
-    if (typeof sessionId !== 'string' || sessionId === '') return rpcFailure('a sessionId is required')
-    // Two sources, one answer: the router's cycles and the thinking bypass's held block. They are
-    // merged HERE because the bypass is not a verifier cycle (no reservation, no durable record);
-    // see D15 and the ActivityView.thinking note.
-    const startedAt = iot.thinking(sessionId)
-    return rpcSuccess({
-      sessionId,
-      ...activities.read(sessionId, Date.now()),
-      ...(startedAt === undefined ? {} : { thinking: { startedAt } }),
-    })
-  }
 
   /**
    * Judge diagnostics: one real, bounded judge call per configured judge plus the resolved rubric.
@@ -966,7 +505,7 @@ export function apply(ctx: Context, config: Config = {}): void {
           const rpcId = isRpcEnvelope ? (body as { rpcId: string }).rpcId : 'direct'
           const payload = isRpcEnvelope ? (body as { payload?: unknown }).payload : body
           const isProbe = typeof payload === 'object' && payload !== null && (payload as { kind?: unknown }).kind === 'probe'
-          const outcome = isDecisionQuery(payload) ? await handleDecisionQuery((payload as { id?: unknown }).id) : isProbe ? await handleProbe() : isProcessQuery(payload) ? await handleProcessQuery(payload) : await handleStatisticsQuery(payload)
+          const outcome = isDecisionQuery(payload) ? await handleDecisionQuery((payload as { id?: unknown }).id) : isProbe ? await handleProbe() : await handleStatisticsQuery(payload)
           if (isRpcEnvelope) {
             return Response.json({
               type: 'server-response',
@@ -991,7 +530,6 @@ export function apply(ctx: Context, config: Config = {}): void {
       legacyRpc.rpc.handle('/llm-verifier', async (endpoint: string, payload: unknown) => {
         if (endpoint === 'decision') return handleDecisionQuery((payload as { id?: unknown } | undefined)?.id)
         if (endpoint === 'probe') return handleProbe()
-        if (endpoint === 'process') return handleProcessQuery(payload)
         if (endpoint !== 'statistics') return rpcFailure('unknown llm-verifier endpoint')
         return handleStatisticsQuery(payload)
       })
@@ -1000,464 +538,15 @@ export function apply(ctx: Context, config: Config = {}): void {
     }
   }
 
-  // Disposal releases everything this plugin holds for the session, including its metrics:
-  // a reused session id must not inherit the previous session's counters.
   ctx.on('agent/disposed', ({ agent }) => {
-    autoRouter.release(agent)
     topics.delete(String(agent.id))
-    processSelector.clear(String(agent.id))
-    iot.clear(String(agent.id))
-  })
-
-  // Single `llm/stream` interception point: auxiliary thinking rewrites reasoning blocks first,
-  // then process selection may buffer and replace the resulting stream (D9, D15).
-  ctx.on('llm/stream', (options, next) => {
-    const intent = processSelector.take(options)
-    // Pass `stream` as a thunk so process selection consumes the already-wrapped stream without re-invoking `next()`.
-    const stream = iot.stream(options, next)
-    if (intent === undefined) return stream
-    return processSelector.handle(options, () => stream, intent)
-  })
-
-  // Review a finished trusted workflow candidate envelope or arm process selection before the next model request (D7, D9).
-  ctx.on('agent/pre-step', async (payload, next) => {
-    const decision = await next()
-    if (decision.kind === 'reject') return decision
-    const selected = current()
-    if (!selected.enabled || selected.autoVerifyMode !== 'smart') return decision
-    if (payload.signal.aborted) return decision
-    if (!selected.autoVerifySubagents && isSubagentSession(payload.agent)) return decision
-    if (planModeActive(sessionEvents(payload.agent.session))) return decision
-    // Suppress pre-step review/selection when the current turn is paused for user interaction.
-    if (inspectUserInteractionPause(sessionEvents(payload.agent.session), latestDirectUserSeq(sessionEvents(payload.agent.session)) ?? 0, payload.turn) !== undefined) return decision
-    const carriesTask = payload.messages.some(message => {
-      const kind = (message as { source?: { kind?: unknown } }).source?.kind
-      return kind === 'user' || kind === 'team-message'
-    })
-    if (carriesTask) return decision
-    // Only inject into a normal tool-follow-up: never resurrect the initial empty step or a continuation cleared downstream.
-    const clearedContinuation = payload.messages.length > 0 && decision.messages.length === 0
-    if (decision.messages.length === 0 && (payload.step <= 1 || clearedContinuation)) return decision
-    const injected = await earlyCandidateReview(payload.agent, payload.signal)
-    if (injected === undefined) await registerProcessIntent(payload.agent, payload.signal)
-    if (injected === undefined) return decision
-    return { kind: 'enter', messages: [...decision.messages, injected] }
-  })
-
-  ctx.on('agent/turn-stopping', async ({ agent, turn, signal }: { agent: Agent; turn?: number; signal: AbortSignal }) => {
-    const selected = current()
-    if (!selected.enabled || selected.autoVerifyMode === 'manual' || signal.aborted) return
-    // Delegated child sessions are seeded with a real user message, so they would
-    // otherwise be gated (and steered) as if they were the operator's own task.
-    if (!selected.autoVerifySubagents && isSubagentSession(agent)) return
-    // Reserve the floor for one final acceptance before any route is admitted, so an
-    // expensive route cannot arm the mandatory gate and then leave it unaffordable.
-    const policy = routePolicy(selected, (await configuredCriteria()).criteria.length * selected.autoVerifyFinalRepeats * selected.judges.length)
-    const evidence = analyzeAutoTask(sessionEvents(agent.session), { mode: selected.autoVerifyMode, minToolCalls: selected.autoVerifyMinToolCalls, maxPerTask: selected.autoVerifyMaxPerTask, maxPerSession: selected.autoVerifyMaxPerSession, threshold: selected.autoVerifyThreshold }, String(agent.id))
-    const admittedLastSeq = sessionEvents(agent.session).at(-1)?.seq ?? -1
-    const snapshot = sessionEvents(agent.session).filter(event => event.seq <= admittedLastSeq)
-    const stillCurrent = () => !signal.aborted && (sessionEvents(agent.session).at(-1)?.seq ?? -1) === admittedLastSeq
-    const subagentsPending = evidence.pendingSubagents || await hasLiveActiveSubagents(ctx, agent, signal)
-    const userPause = inspectUserInteractionPause(snapshot, evidence.taskStartSeq, turn)
-    const userInteractionPending = evidence.pendingUserInteraction || userPause !== undefined
-
-    // Plan mode is the operator's review boundary: the agent is supposed to research and
-    // PROPOSE, so no automatic route, team gate or final acceptance may run here — a verdict
-    // could only fail against the missing implementation and steer "actually implement it",
-    // commanding execution the human has not approved yet. Nothing runs while planning, so this
-    // boundary resumes once the mode is exited (plan/mode active → inactive) and real work exists.
-    if (evidence.planMode) {
-      ctx.logger.info?.('llm-verifier automatic session verification skipped: plan mode is active')
-      return
-    }
-
-    // A manual `verifier_current_session` that covered the whole task and passed is the
-    // strongest acceptance signal available; it discharges the mandatory final gate
-    // BEFORE another routed decision is purchased. `analyzeAutoTask` already refused any
-    // verdict that is stale, partial, malformed or from another session, so reaching here
-    // means the review really does cover the current state.
-    if (evidence.manualVerificationAccepted) {
-      autoRouter.acceptManual(agent)
-      return
-    }
-
-    if (subagentsPending) {
-      ctx.logger.info?.('llm-verifier automatic session acceptance skipped: subagent work remains in flight')
-      return
-    }
-
-    if (userInteractionPending) {
-      ctx.logger.info?.('llm-verifier automatic session verification skipped: agent paused for user interaction (' + (userPause?.reason ?? 'user-interaction-paused') + ')')
-      return
-    }
-
-    if (selected.autoVerifyTeamTasks) {
-      const teamInspection = inspectTeamTasks(snapshot, evidence.taskStartSeq)
-      // Every completion still pending in this turn, oldest first. A pass does not
-      // keep the turn alive, so a task deferred to "the next turn-stopping" could
-      // wait forever: verify the whole batch, with the router budget as the cap.
-      for (const completed of teamInspection.completedTasks) {
-        const task = completed.task
-        const taskReservation = autoRouter.reserve(agent, 'team_task', stableHash({ phase: 'team_task', taskId: task.id, status: task.status, seq: completed.seq }), 1, policy)
-        if (taskReservation === undefined) continue
-        try {
-          const extracted = await extractTask(agent, evidence.taskStartSeq, admittedLastSeq, selected.autoVerifyMaxChars, signal)
-          const prompt = buildTeamTaskVerificationPrompt(task, extracted.trace, selected.autoRouteMaxInputChars)
-          const classified = await classifyRoute(agent, prompt, signal, 'team_task', { cycleId: taskReservation.id, trigger: 'team', stage: 'classification', destination: 'team_task', attempt: taskReservation.attempt, reservedCalls: taskReservation.expectedCalls })
-          if (!stillCurrent()) { autoRouter.fail(agent, taskReservation, false); return }
-          const verdict = parseVerdictLetter(classified.text)
-          if (verdict === undefined) {
-            // Fail closed in strict mode like every other routed phase: an unparseable
-            // verdict must not silently leave the task ungated.
-            const strict = selected.autoVerifyMode === 'strict'
-            autoRouter.fail(agent, taskReservation, strict)
-            ctx.logger.warn('llm-verifier team task verification produced no verdict line; task ' + task.id + (strict ? ' stays blocked' : ' was not gated'))
-            continue
-          }
-          if (verdict.score >= selected.autoVerifyThreshold) {
-            autoRouter.commit(agent, taskReservation, admittedLastSeq)
-            continue
-          }
-          autoRouter.fail(agent, taskReservation, selected.autoVerifyMode === 'strict')
-          agent.steer(createUserMessage({
-            content: [{
-              type: 'text',
-              text: '[Automatic Verifier Team Task Gate]\nTask "' + task.subject + '" (#' + task.id + ') verification scored ' + (verdict.score * 100).toFixed(1) + '% (Threshold: ' + (selected.autoVerifyThreshold * 100).toFixed(0) + '%).\n' + verdict.feedback + '\nProvide verified execution evidence or resolve remaining issues before completing the task.'
-            }],
-            source: { kind: 'llm-verifier', form: 'notice', summary: 'Team Task Gate Feedback' }
-          }))
-          return
-        } catch (error) {
-          autoRouter.fail(agent, taskReservation, selected.autoVerifyMode === 'strict')
-          ctx.logger.warn('llm-verifier team task verification failed: ' + (error instanceof Error ? error.message : String(error)))
-          if (selected.autoVerifyMode === 'strict' && !signal.aborted) {
-            agent.steer(createUserMessage({ content: [{ type: 'text', text: '[Automatic Verifier Team Task Gate]\nTask verification failed: ' + (error instanceof Error ? error.message : String(error)) }], source: { kind: 'llm-verifier' } }))
-            return
-          }
-          continue
-        }
-      }
-    }
-
-    // A previous track route already cleared the completion threshold (preferFinal): the
-    // final gate is mandatory and already armed, so buying another route first would only
-    // delay it with evidence whose steered text would be identical. The preference is
-    // consumed by the final reservation, so a failed acceptance releases routing again.
-    const finalPreferred = autoRouter.finalPreferred(agent)
-    let forcedFromSeq = autoRouter.finalRequired(agent)
-    // Delivery phase (all todos complete + a verification command ran) skips progress routing so budget goes straight to final acceptance.
-    const delivery = inspectDeliveryPhase(snapshot)
-    const deliverySignature = delivery?.signature
-    const deliveryReady = delivery !== undefined && delivery.todosComplete && delivery.verification !== undefined
-      && deliverySignature !== undefined && !autoRouter.deliveryConsumed(agent, deliverySignature)
-      && !subagentsPending
-      && !userInteractionPending
-      && (evidence.eligible || forcedFromSeq !== undefined)
-    const structured = finalPreferred ? undefined : analyzeStructuredRoute(snapshot, selected.autoRouteMaxCandidates, selected.autoRouteMaxItemChars, selected.autoRouteMaxInputChars, { processed: fingerprint => autoRouter.completedFingerprint(agent, fingerprint) }) as RouteDecision
-    let decision = finalPreferred ? undefined : boundDecision(structured, policy)
-    if (structured !== undefined && decision === undefined) {
-      ctx.logger.warn('llm-verifier automatic ' + structured.kind + ' route dropped: its evidence exceeds the per-item/total routing caps (' + selected.autoRouteMaxItemChars + '/' + selected.autoRouteMaxInputChars + ' characters)')
-      await recordSkippedRoute(agent, structured.kind, 'structured', 'dropped-over-budget', { cycleId: nextCycleId(), trigger: 'turn-stopping', stage: 'skipped', destination: structured.kind, skipReason: 'dropped-over-budget' })
-    }
-    // Consume the delivery signature once so a failed acceptance does not keep skipping routing on the same state.
-    const deliveryFastPath = deliveryReady && !finalPreferred && (decision?.kind === 'track' || (decision === undefined && !semanticRouteHint(snapshot)))
-    if (deliveryFastPath) {
-      if (decision?.kind === 'track') {
-        ctx.logger.warn('llm-verifier automatic track route skipped: the task is in its delivery phase (todos complete + verification evidence)')
-        await recordSkippedRoute(agent, 'track', 'structured', 'delivery-phase', { cycleId: nextCycleId(), trigger: 'turn-stopping', stage: 'skipped', destination: 'track', skipReason: 'delivery-phase' })
-      }
-      decision = undefined
-      if (deliverySignature !== undefined) autoRouter.consumeDelivery(agent, deliverySignature)
-    }
-
-    // One logical routing cycle consumes exactly ONE route attempt. A classification that
-    // resolves to a decision is PROMOTED on its own reservation instead of committed and
-    // re-reserved: the commit-then-reserve pair spent two attempts per cycle, so the shipped
-    // default of two could never afford "classify → compare".
-    let cycleReservation: Reservation | undefined
-    if (!finalPreferred && !deliveryFastPath && decision === undefined && selected.autoRouteSemantic && (selected.autoVerifyMode === 'strict' || semanticRouteHint(snapshot))) {
-      // Build the evidence view FIRST so the cycle's identity is its RENDERED EVIDENCE rather
-      // than the last event sequence: appending a narrative message changes admittedLastSeq but
-      // not one byte of the classifier prompt, and re-buying an identical classification is
-      // exactly what the cycle budget forbids. Rendering makes no model call, so a failure here
-      // costs nothing and must NOT steer — no attempt was consumed.
-      let view: SemanticRouteView | undefined
-      let viewError: unknown
-      try {
-        const extracted = await extractTask(agent, evidence.taskStartSeq, admittedLastSeq, selected.autoVerifyMaxChars, signal)
-        // Build the prompt and the set of citable references from ONE bounded view: the budget
-        // can omit artifacts/checkpoints, and citing a dropped one is an invalid reference
-        // rather than a decision the classifier is allowed to make.
-        view = buildSemanticRouteView(extracted.problem, snapshot, selected.autoRouteMaxCandidates, selected.autoRouteMaxItemChars, selected.autoRouteMaxInputChars)
-      } catch (error) {
-        viewError = error
-      }
-      if (view === undefined) {
-        // Reading the evidence failed (an image fetch, a redaction). This is NOT a budget stop,
-        // so it must not silence the gate: consume one attempt to authorize any strict steering,
-        // record why, and FALL THROUGH to the mandatory final acceptance.
-        const message = viewError instanceof Error ? viewError.message : String(viewError)
-        ctx.logger.warn('llm-verifier semantic routing could not read its evidence: ' + message)
-        const failed = autoRouter.reserve(agent, 'semantic', stableHash({ phase: 'semantic-unreadable', from: evidence.taskStartSeq, to: admittedLastSeq, model: selected.provider + '/' + selected.model }), 1, policy)
-        if (failed) {
-          await recordSkippedRoute(agent, 'none', 'semantic', 'evidence-unreadable', { cycleId: failed.id, trigger: 'turn-stopping', stage: 'skipped', destination: 'none', attempt: failed.attempt, reservedCalls: failed.expectedCalls, skipReason: 'evidence-unreadable', canceled: false })
-          autoRouter.fail(agent, failed, selected.autoVerifyMode === 'strict')
-          if (selected.autoVerifyMode === 'strict' && !signal.aborted) agent.steer(createUserMessage({ content: [{ type: 'text', text: '[Automatic verifier routing]\nStrict semantic routing could not read the evidence: ' + message + '\nThe failure is recorded; the mandatory final acceptance still runs.' }], source: { kind: 'llm-verifier' } }))
-        }
-      } else {
-        const fingerprint = stableHash({ phase: 'semantic', model: selected.provider + '/' + selected.model, prompt: view.prompt })
-      const reservation = autoRouter.reserve(agent, 'semantic', fingerprint, 1, policy)
-      if (reservation) {
-        try {
-          // Shared by every outcome of this cycle: a promoted execution row keeps the same id.
-          const cycle: RouteObservation = { cycleId: reservation.id, trigger: 'turn-stopping', stage: 'classification', destination: 'unresolved', attempt: reservation.attempt, reservedCalls: reservation.expectedCalls, ...viewObservation(view) }
-          const classified = await classifyRoute(agent, view.prompt, signal, 'semantic', cycle)
-          if (!stillCurrent()) {
-            await recordSkippedRoute(agent, 'none', 'semantic', 'canceled', { ...cycle, stage: 'skipped', destination: 'canceled', canceled: true })
-            autoRouter.fail(agent, reservation, false)
-            return
-          }
-          const parsed = parseSemanticRoute(classified.text, selected.autoRouteMaxCandidates)
-          if (!parsed) throw new Error('semantic router returned invalid strict JSON')
-          if (parsed.kind === 'none' || parsed.confidence < selected.autoRouteMinConfidence) {
-            // A "none" classification is a decision even at full confidence, and a
-            // low-confidence one is too: record either so the dashboard can explain "not
-            // routed" instead of showing only the classifier call.
-            const skipReason = parsed.kind === 'none' ? 'none' : 'low-confidence'
-            await recordSkippedRoute(agent, 'none', 'semantic', skipReason, { ...cycle, stage: 'skipped', destination: parsed.kind, skipReason })
-            autoRouter.commit(agent, reservation)
-          } else if (!semanticReferencesVisible(parsed, view)) {
-            ctx.logger.warn('llm-verifier semantic router returned ' + parsed.kind + ' but referenced evidence outside the rendered view')
-            await recordSkippedRoute(agent, parsed.kind, 'semantic', 'invalid-references', { ...cycle, stage: 'skipped', destination: parsed.kind, skipReason: 'invalid-references' })
-            if (selected.autoVerifyMode === 'strict') {
-              // Strict mode refuses to treat an out-of-view citation as a silent pass, but it
-              // must NOT end the review: mark the task blocked, steer once, and fall through so
-              // the mandatory final acceptance still runs at this boundary. The reservation is
-              // already spent, so a retry is bounded by the route budget, not a loop.
-              autoRouter.fail(agent, reservation, true)
-              if (!signal.aborted) agent.steer(createUserMessage({ content: [{ type: 'text', text: '[Automatic verifier routing]\nStrict semantic routing was rejected: the classifier cited evidence outside the rendered view. The rejection is recorded; continue only with work that can be verified.' }], source: { kind: 'llm-verifier' } }))
-            } else {
-              autoRouter.commit(agent, reservation)
-            }
-          } else {
-            const resolved = semanticDecision(parsed, snapshot, selected.autoRouteMaxItemChars, selected.autoRouteMaxInputChars, view) as RouteDecision | undefined
-            const bounded = resolved === undefined ? undefined : boundDecision(resolved, policy)
-            if (resolved === undefined) {
-              // The classification was valid but produced nothing executable (the same
-              // candidate set was already reviewed, or a cited call is not evidence).
-              await recordSkippedRoute(agent, parsed.kind, 'semantic', 'no-executable-decision', { ...cycle, stage: 'skipped', destination: parsed.kind, skipReason: 'no-executable-decision' })
-              autoRouter.commit(agent, reservation)
-            } else if (bounded === undefined) {
-              ctx.logger.warn('llm-verifier semantic ' + resolved.kind + ' route dropped: its evidence exceeds the per-item/total routing caps (' + selected.autoRouteMaxItemChars + '/' + selected.autoRouteMaxInputChars + ' characters)')
-              await recordSkippedRoute(agent, resolved.kind, 'semantic', 'dropped-over-budget', { ...cycle, stage: 'skipped', destination: resolved.kind, skipReason: 'dropped-over-budget' })
-              autoRouter.commit(agent, reservation)
-            } else if (autoRouter.completedFingerprint(agent, bounded.fingerprint)) {
-              await recordSkippedRoute(agent, bounded.kind, 'semantic', 'already-routed', { ...cycle, stage: 'skipped', destination: bounded.kind, skipReason: 'already-routed' })
-              autoRouter.commit(agent, reservation)
-            } else {
-              // Promote the SAME cycle: the classification already consumed this cycle's route
-              // attempt, so its execution must not buy a second one. The extra model calls are
-              // checked atomically against the budget, including the final-acceptance floor.
-              const repeats = routedRepeats(bounded, selected.autoVerifyRepeats, selected.autoTrackRepeats)
-              const rubric = await configuredCriteria()
-              const expectedCalls = estimateRoutedCalls(bounded, repeats, rubric.criteria.length) * selected.judges.length
-              if (autoRouter.promote(agent, reservation, bounded.kind, bounded.fingerprint, expectedCalls, policy)) {
-                decision = bounded
-                cycleReservation = reservation
-              } else {
-                // Classification succeeded, scoring did not. Recorded as exactly that — never as
-                // "none" (nothing was decided about the work) and never as a completed review.
-                ctx.logger.warn('llm-verifier semantic ' + bounded.kind + ' route classified but not executed: the task/session budget cannot cover ' + expectedCalls + ' model calls')
-                await recordSkippedRoute(agent, bounded.kind, 'semantic', 'classification-only-budget', { ...cycle, stage: 'skipped', destination: bounded.kind, skipReason: 'classification-only-budget' })
-                autoRouter.commit(agent, reservation)
-              }
-            }
-          }
-        } catch (error) {
-          autoRouter.fail(agent, reservation, selected.autoVerifyMode === 'strict')
-          ctx.logger.warn('llm-verifier automatic classification failed: ' + (error instanceof Error ? error.message : String(error)))
-          if (selected.autoVerifyMode === 'strict' && !signal.aborted) agent.steer(createUserMessage({ content: [{ type: 'text', text: '[Automatic verifier routing]\nStrict route classification failed: ' + (error instanceof Error ? error.message : String(error)) + '\nDo not conclude until directly relevant verification succeeds.' }], source: { kind: 'llm-verifier' } }))
-          return
-        }
-      }
-      }
-    }
-
-    if (!stillCurrent()) return
-    if (decision) {
-      // Every judge scores every match, and compare/select round the repeat count up to an
-      // even number so the A/B slots get swapped, so the reservation has to cover both.
-      const repeats = routedRepeats(decision, selected.autoVerifyRepeats, selected.autoTrackRepeats)
-      const rubric = await configuredCriteria()
-      const expectedCalls = estimateRoutedCalls(decision, repeats, rubric.criteria.length) * selected.judges.length
-      // A decision that came out of a classification cycle already owns its reservation, on
-      // the same cycle id; reserving again would be refused (that cycle is still in flight)
-      // and would spend a second route attempt on one logical cycle.
-      const reservation = cycleReservation ?? autoRouter.reserve(agent, decision.kind, decision.fingerprint, expectedCalls, policy)
-      if (reservation === undefined) {
-        // A refused reservation used to drop the whole routed decision silently.
-        // Three different refusals used to share one misleading message.
-        const exhausted = autoRouter.budgetExhausted(agent, expectedCalls, policy)
-        const alreadyRan = autoRouter.completedFingerprint(agent, decision.fingerprint)
-        const refusal = exhausted
-          ? 'the task/session budget cannot cover ' + expectedCalls + ' model calls'
-          : alreadyRan ? 'this exact evidence was already routed' : 'another verifier is active'
-        ctx.logger.warn('llm-verifier automatic ' + decision.kind + ' route skipped: ' + refusal)
-        const skipReason = exhausted ? 'budget-exhausted' : alreadyRan ? 'already-routed' : 'verifier-in-flight'
-        await recordSkippedRoute(agent, decision.kind, decision.source, skipReason, { cycleId: nextCycleId(), trigger: 'turn-stopping', stage: 'skipped', destination: decision.kind, skipReason })
-        if (exhausted && selected.autoVerifyMode === 'strict' && autoRouter.claimExhaustedNotice(agent)) {
-          agent.steer(createUserMessage({ content: [{ type: 'text', text: '[Automatic verifier routing]\nA routed ' + decision.kind + ' check was skipped because the task/session model-call budget is exhausted. Do not conclude until directly relevant verification succeeds.' }], source: { kind: 'llm-verifier' } }))
-          return
-        }
-      }
-      if (reservation) {
-        try {
-          const extracted = await extractTask(agent, evidence.taskStartSeq, admittedLastSeq, selected.autoVerifyMaxChars, signal)
-          const routedObservation: RouteObservation = { cycleId: reservation.id, trigger: 'turn-stopping', stage: 'execution', destination: decision.kind, attempt: reservation.attempt, reservedCalls: reservation.expectedCalls }
-          // The stage the candidate group declared (a v2 workflow envelope may say "proposal").
-          // A track decision has no candidates at all, so it is an artifact by construction.
-          const decisionStage: ReviewStage = decision.kind === 'track' ? 'artifact' : decision.candidates[0]!.reviewStage
-          if (decision.kind === 'compare') {
-            const result = await compareCandidates(agent, extracted.problem, decision.candidates[0].content, decision.candidates[1].content, repeats, signal, rubric, extracted.images, 'compare', routedObservation, decisionStage)
-            if (!stillCurrent()) {
-              await recordSkippedRoute(agent, decision.kind, decision.source, 'canceled', { ...routedObservation, stage: 'skipped', canceled: true })
-              autoRouter.fail(agent, reservation, false)
-              return
-            }
-            if (!autoRouter.commit(agent, reservation, admittedLastSeq)) return
-            agent.steer(routeFeedback(decision, withScope(compareRouteFeedbackDetail(
-              [candidateRef(decision.candidates[0]), candidateRef(decision.candidates[1])],
-              { winner: result.winner, scoreA: result.scoreA, scoreB: result.scoreB, ...(result.identical === true ? { identical: true } : {}) },
-              MAX_ROUTE_FEEDBACK_CHARS,
-              decisionStage,
-            ), decision.scope)))
-            return
-          }
-          if (decision.kind === 'select') {
-            const result = await selectCandidates(agent, extracted.problem, decision.candidates.map(candidate => candidate.content), repeats, signal, rubric, extracted.images, 'select', routedObservation, decisionStage)
-            if (!stillCurrent()) {
-              await recordSkippedRoute(agent, decision.kind, decision.source, 'canceled', { ...routedObservation, stage: 'skipped', canceled: true })
-              autoRouter.fail(agent, reservation, false)
-              return
-            }
-            if (!autoRouter.commit(agent, reservation, admittedLastSeq)) return
-            agent.steer(routeFeedback(decision, withScope(selectRouteFeedbackDetail(
-              decision.candidates.map(candidateRef),
-              { index: result.index, ranking: result.ranking, scores: result.scores, ...(result.identical === true ? { identical: true } : {}) },
-              MAX_ROUTE_FEEDBACK_CHARS,
-              decisionStage,
-            ), decision.scope)))
-            return
-          }
-          const result = await trackProgress(agent, extracted.problem, decision.steps, decision.checkpoints, repeats, signal, extracted.images, 'track', routedObservation)
-          if (!stillCurrent()) {
-            await recordSkippedRoute(agent, decision.kind, decision.source, 'canceled', { ...routedObservation, stage: 'skipped', canceled: true })
-            autoRouter.fail(agent, reservation, false)
-            return
-          }
-          if (!autoRouter.commit(agent, reservation, admittedLastSeq)) return
-          const detail = result.scores.map((score, index) => 'Checkpoint step ' + decision.checkpoints[index] + ': ' + (score * 100).toFixed(1) + '%').join('\n')
-          // Judge the newest checkpoint rather than the history minimum: the first checkpoint is always near zero.
-          const latest = result.scores.length > 0 ? result.scores[result.scores.length - 1]! : 0
-          const completed = latest >= selected.autoTrackCompletionThreshold
-          if (completed && !subagentsPending && !userInteractionPending) autoRouter.preferFinal(agent)
-          const located = renderDiagnostics(result.diagnostics, 1200)
-          // In smart mode, only steer unfinished track results that carry located findings; otherwise fall through to final acceptance.
-          if (selected.autoVerifyMode !== 'smart') {
-            const continuation = completed ? '\nPrepare final delivery evidence; final session verification is mandatory.' : '\nContinue the unfinished work.'
-            agent.steer(routeFeedback(decision, detail + continuation))
-            return
-          }
-          if (!completed && located !== '') {
-            agent.steer(routeFeedback(decision, detail + '\n' + located))
-            return
-          }
-          // Falling through is only useful when the mandatory gate can actually run here; otherwise the
-          // historical nudge stays, so a task is never left with no guidance at all.
-          const gateArmed = autoRouter.finalRequired(agent) !== undefined
-          if (subagentsPending || userInteractionPending || (forcedFromSeq === undefined && !evidence.eligible && !gateArmed)) {
-            const fallback = completed ? '\nPrepare final delivery evidence; final session verification is mandatory.' : '\nContinue the unfinished work.'
-            agent.steer(routeFeedback(decision, detail + fallback))
-            return
-          }
-          if (forcedFromSeq === undefined) forcedFromSeq = admittedLastSeq
-          await recordSkippedRoute(agent, 'track', decision.source, completed ? 'track-completed' : 'no-diagnostics', {
-            cycleId: nextCycleId(),
-            trigger: 'turn-stopping',
-            stage: 'skipped',
-            destination: 'track',
-            skipReason: completed ? 'track-completed' : 'no-diagnostics',
-          })
-          // Deliberately no return: the final acceptance runs at THIS stop boundary.
-        } catch (error) {
-          autoRouter.fail(agent, reservation, selected.autoVerifyMode === 'strict')
-          ctx.logger.warn('llm-verifier automatic route failed: ' + (error instanceof Error ? error.message : String(error)))
-          if (selected.autoVerifyMode === 'strict' && !signal.aborted) agent.steer(createUserMessage({ content: [{ type: 'text', text: '[Automatic verifier routing]\nStrict routed verification failed: ' + (error instanceof Error ? error.message : String(error)) + '\nDo not conclude until it succeeds.' }], source: { kind: 'llm-verifier' } }))
-          return
-        }
-      }
-    }
-
-    if (subagentsPending || userInteractionPending || (forcedFromSeq === undefined && !evidence.eligible)) {
-      if (subagentsPending) {
-        ctx.logger.info?.('llm-verifier automatic session acceptance skipped: subagent work remains in flight')
-      } else if (userInteractionPending) {
-        ctx.logger.info?.('llm-verifier automatic session acceptance skipped: agent paused for user interaction')
-      } else if (selected.autoVerifyMode === 'strict' && autoRouter.strictBlocked(agent)) {
-        // Budget-exhausted states can never be cleared, so steering every stop
-        // boundary would keep the turn open indefinitely. Notify once, then let
-        // the turn close with a warning instead of spinning.
-        if (autoRouter.claimExhaustedNotice(agent)) agent.steer(createUserMessage({ content: [{ type: 'text', text: '[Automatic verifier gate]\nStrict verification remains blocked. Produce new evidence or run a directly relevant verifier.' }], source: { kind: 'llm-verifier' } }))
-        else ctx.logger.warn('llm-verifier strict verification remains blocked but the notice was already delivered for this task; closing the turn')
-      }
-      return
-    }
-    const finalFromSeq = forcedFromSeq === undefined ? evidence.taskStartSeq : Math.min(evidence.taskStartSeq, forcedFromSeq)
-    const finalFingerprint = stableHash({ phase: 'final', from: finalFromSeq, to: admittedLastSeq })
-    // Exact planning instead of a flat 4-per-repeat guess: one comparison per
-    // criterion per repeat, repeated for every judge in the ensemble.
-    const finalRubric = await configuredCriteria()
-    const finalReservation = autoRouter.reserve(agent, 'final', finalFingerprint, Math.max(1, finalRubric.criteria.length * selected.autoVerifyFinalRepeats) * selected.judges.length, policy)
-    if (!finalReservation) {
-      // Same one-shot rule: a spent budget never grants another reservation, so
-      // an unconditional steer here would livelock the turn.
-      if (selected.autoVerifyMode === 'strict' && (forcedFromSeq !== undefined || autoRouter.strictBlocked(agent))) {
-        if (autoRouter.claimExhaustedNotice(agent)) agent.steer(createUserMessage({ content: [{ type: 'text', text: '[Automatic verifier gate]\nStrict final verification is required but its safety budget is exhausted or another verifier is active. Do not conclude; request operator review.' }], source: { kind: 'llm-verifier' } }))
-        else ctx.logger.warn('llm-verifier strict final verification remains unavailable (budget exhausted or another verifier active); closing the turn')
-      }
-      return
-    }
-    const finalObservation: RouteObservation = { cycleId: finalReservation.id, trigger: 'turn-stopping', stage: 'final', destination: 'final', attempt: finalReservation.attempt, reservedCalls: finalReservation.expectedCalls }
-    try {
-      const result = await verifySession(agent, { fromSeq: finalFromSeq, toSeq: admittedLastSeq, includeAssistantText: true, maxChars: selected.autoVerifyMaxChars, repeats: selected.autoVerifyFinalRepeats }, signal, 'final', finalRubric, finalObservation)
-      if (!stillCurrent()) {
-        await recordSkippedRoute(agent, 'final', 'final', 'canceled', { ...finalObservation, stage: 'skipped', canceled: true })
-        autoRouter.fail(agent, finalReservation, false)
-        return
-      }
-      const failed = failedAcceptanceCriteria(result.criteria, selected.autoVerifyThreshold)
-      const passed = sessionAccepted({ score: result.score, winner: result.winner, criteria: result.criteria }, selected.autoVerifyThreshold)
-      if (passed) autoRouter.commit(agent, finalReservation)
-      else {
-        autoRouter.fail(agent, finalReservation, selected.autoVerifyMode === 'strict')
-        agent.steer(createUserMessage({ content: [{ type: 'text', text: sanitizeVerifierText(automaticFeedback(result.score, result.baselineScore, result.winner, selected.autoVerifyThreshold, failed, { sessionId: result.sessionId, fromSeq: result.fromSeq, toSeq: result.toSeq, omittedCharacters: result.omittedCharacters }, result.criteria.length, result.diagnostics), MAX_ROUTE_FEEDBACK_CHARS) }], source: { kind: 'llm-verifier' } }))
-      }
-    } catch (error) {
-      autoRouter.fail(agent, finalReservation, selected.autoVerifyMode === 'strict')
-      const finalMessage = error instanceof Error ? error.message : String(error)
-      ctx.logger.warn('llm-verifier automatic final verification failed: ' + finalMessage)
-      // A failed gate must leave a row: zero statistics reads as "nothing was ever attempted"
-      // and hides a broken evidence read behind a silent turn close.
-      await recordSkippedRoute(agent, 'final', 'final', 'failed', { cycleId: finalReservation.id, trigger: 'turn-stopping', stage: 'skipped', destination: 'final', attempt: finalReservation.attempt, reservedCalls: finalReservation.expectedCalls, skipReason: 'failed', canceled: false })
-      if (selected.autoVerifyMode === 'strict' && !signal.aborted) agent.steer(createUserMessage({ content: [{ type: 'text', text: '[Automatic verifier gate]\nStrict final verification failed: ' + finalMessage + '\nDo not conclude until verification succeeds.' }], source: { kind: 'llm-verifier' } }))
-    }
   })
 
   ctx.tools.register(defineTool({ name: 'verifier_compare', description: 'Use autonomously when exactly two substantive answers, patches, plans, or execution trajectories need an independent evidence-based comparison and the choice is consequential or uncertain. Do not use for trivial deterministic questions or when there is only one candidate. Uses the verifier model selected in DSH Settings (or the configured judge ensemble) with top-logprob A–T expectations when supported and explicit-tag fallback otherwise. Pass review_stage="proposal" when neither side has been executed yet: the default rubric then becomes goal/constraints, feasibility and verification design, and the verdict reports reviewStage and criteriaSource. A proposal win is never evidence that the task was completed.', parameters: { problem: { type: 'string', required: true }, candidate_a: { type: 'string', required: true }, candidate_b: { type: 'string', required: true }, review_stage: reviewStageParam, ...commonParams }, output: { schema: { type: 'object', additionalProperties: false, properties: { scoreA: { type: 'number', required: true }, scoreB: { type: 'number', required: true }, winner: { type: 'string', enum: ['A', 'B', 'tie'], required: true }, criteria: { type: 'array', items: criterionResultSchema, required: true }, identical: { type: 'boolean' }, reviewStage: reviewStageField, criteriaSource: criteriaSourceField, diagnostics: diagnosticsSchema, agreement: { type: 'number', required: true }, calls: { type: 'integer', required: true }, stats: { ...statsSchema, required: true }, provider: { type: 'string', required: true }, model: { type: 'string', required: true }, judges: judgesSchema } }, render: (_args, value) => renderJson(value) }, timeoutMs: entry.timeoutMs * 20, async execute(args, exec) { requireEnabled(); const agent = requireAgent(exec.agent); return record('verifier_compare', agent, async (trace) => { const { verifier, selected } = await engine(agent); const [problem, candidateA, candidateB] = explicitEvidence([args.problem, args.candidate_a, args.candidate_b], explicitItemChars(selected), explicitBudget(selected), 'compare input'); const stage = parseReviewStage(args.review_stage); const rubric = await stageRubric(stage, args.criteria); const repeats = capped(args.repeats, 2, MAX_EXPLICIT_REPEATS, 'repeats'); const planned = rubric.criteria.length * repeats * selected.judges.length; if (planned > MAX_EXPLICIT_PLANNED_CALLS) throw new Error('llm-verifier: this comparison would issue about ' + planned + ' judge calls; reduce repeats, criteria or judges'); const result = await verifier.compare({ problem, candidateA, candidateB, criteria: rubric.criteria, ...(rubric.groundTruthNote ? { groundTruthNote: rubric.groundTruthNote } : {}), repeats, reviewStage: stage, domain: rubricDomain(rubric), images: await images(args.images, exec.signal), ...(trace ? { trace } : {}) }, exec.signal); return { result: { ...result, reviewStage: stage, criteriaSource: rubric.source }, selected } }) } }))
 
-  ctx.tools.register(defineTool({ name: 'verifier_select', description: 'Use autonomously when three or more substantive candidate answers, patches, plans, or trajectories must be ranked and an independent choice is valuable. Use verifier_compare for exactly two candidates. Generating extra candidates pays off only when the artifact is a final deliverable and choosing wrong is expensive: produce them (for example with parallel subagents), then rank the real ones here. Do not pad the list with near-duplicates. Deterministic orchestrators should call this directly once they have three or more real candidates. Pass review_stage="proposal" to rank unexecuted plans or drafts: the default rubric then becomes goal/constraints, feasibility and verification design, and the verdict reports reviewStage and criteriaSource — relative shares, never an acceptance result.', parameters: { problem: { type: 'string', required: true }, candidates: { type: 'array', items: { type: 'string' }, required: true }, review_stage: reviewStageParam, ...commonParams, pivots: { type: 'integer' }, seed: { type: 'integer' } }, output: { schema: { type: 'object', additionalProperties: false, properties: { index: { type: 'integer', required: true }, best: { type: 'string', required: true }, identical: { type: 'boolean' }, reviewStage: reviewStageField, criteriaSource: criteriaSourceField, diagnostics: diagnosticsSchema, scores: { type: 'array', items: { type: 'number' }, required: true }, ranking: { type: 'array', items: { type: 'integer' }, required: true }, pivots: { type: 'array', items: { type: 'integer' }, required: true }, comparisons: { type: 'integer', required: true }, calls: { type: 'integer', required: true }, stats: { ...statsSchema, required: true }, provider: { type: 'string', required: true }, model: { type: 'string', required: true }, judges: judgesSchema } }, render: (_args, value) => renderJson(value) }, timeoutMs: entry.timeoutMs * 100, async execute(args, exec) { requireEnabled(); const agent = requireAgent(exec.agent); return record('verifier_select', agent, async (trace) => { const { verifier, selected } = await engine(agent); const limit = explicitCandidateLimit(selected); if (args.candidates.length > limit) throw new Error('llm-verifier: candidates must contain at most ' + limit + ' entries'); const candidates = explicitEvidence(args.candidates, explicitItemChars(selected), explicitBudget(selected), 'candidates'); const stage = parseReviewStage(args.review_stage); const rubric = await stageRubric(stage, args.criteria); const criteria = rubric.criteria; const repeats = capped(args.repeats, 2, MAX_EXPLICIT_REPEATS, 'repeats'); const pivots = capped(args.pivots, 2, Math.max(1, candidates.length), 'pivots'); const planned = selectComparisonsUpperBound(candidates.length, pivots) * criteria.length * repeats * selected.judges.length; if (planned > MAX_EXPLICIT_PLANNED_CALLS) throw new Error('llm-verifier: this selection would issue about ' + planned + ' judge calls (candidates x criteria x repeats x judges); reduce candidates, pivots, criteria, repeats or judges'); const result = await verifier.select({ problem: sanitizeVerifierText(args.problem, explicitItemChars(selected)), candidates, criteria, ...(rubric.groundTruthNote ? { groundTruthNote: rubric.groundTruthNote } : {}), repeats, pivots, seed: args.seed ?? 0, reviewStage: stage, domain: rubricDomain(rubric), images: await images(args.images, exec.signal), ...(trace ? { trace } : {}) }, exec.signal); return { result: { ...result, reviewStage: stage, criteriaSource: rubric.source }, selected } }) } }))
+  ctx.tools.register(defineTool({ name: 'verifier_select', description: 'Use autonomously when three or more substantive candidate answers, patches, plans, or trajectories must be ranked and an independent choice is valuable. Use verifier_compare for exactly two candidates. Generating extra candidates pays off only when the artifact is a final deliverable and choosing wrong is expensive: produce them (for example with parallel subagents), then rank the real ones here. Do not pad the list with near-duplicates. Deterministic orchestrators should call this directly once they have three or more real candidates. Pass review_stage="proposal" to rank unexecuted plans or drafts: the default rubric then becomes goal/constraints, feasibility and verification design, and the verdict reports reviewStage and criteriaSource — relative shares, never an acceptance result.', parameters: { problem: { type: 'string', required: true }, candidates: { type: 'array', items: { type: 'string' }, required: true }, review_stage: reviewStageParam, ...commonParams, pivots: { type: 'integer' }, seed: { type: 'integer' } }, output: { schema: { type: 'object', additionalProperties: false, properties: { index: { type: 'integer', required: true }, best: { type: 'string', required: true }, identical: { type: 'boolean' }, reviewStage: reviewStageField, criteriaSource: criteriaSourceField, diagnostics: diagnosticsSchema, scores: { type: 'array', items: { type: 'number' }, required: true }, ranking: { type: 'array', items: { type: 'integer' }, required: true }, pivots: { type: 'array', items: { type: 'integer' }, required: true }, comparisons: { type: 'integer', required: true }, calls: { type: 'integer', required: true }, stats: { ...statsSchema, required: true }, provider: { type: 'string', required: true }, model: { type: 'string', required: true }, judges: judgesSchema } }, render: (_args, value) => renderJson(value) }, timeoutMs: entry.timeoutMs * 100, async execute(args, exec) { requireEnabled(); const agent = requireAgent(exec.agent); return record('verifier_select', agent, async (trace) => { const { verifier, selected } = await engine(agent); const limit = explicitCandidateLimit(); if (args.candidates.length > limit) throw new Error('llm-verifier: candidates must contain at most ' + limit + ' entries'); const candidates = explicitEvidence(args.candidates, explicitItemChars(selected), explicitBudget(selected), 'candidates'); const stage = parseReviewStage(args.review_stage); const rubric = await stageRubric(stage, args.criteria); const criteria = rubric.criteria; const repeats = capped(args.repeats, 2, MAX_EXPLICIT_REPEATS, 'repeats'); const pivots = capped(args.pivots, 2, Math.max(1, candidates.length), 'pivots'); const planned = selectComparisonsUpperBound(candidates.length, pivots) * criteria.length * repeats * selected.judges.length; if (planned > MAX_EXPLICIT_PLANNED_CALLS) throw new Error('llm-verifier: this selection would issue about ' + planned + ' judge calls (candidates x criteria x repeats x judges); reduce candidates, pivots, criteria, repeats or judges'); const result = await verifier.select({ problem: sanitizeVerifierText(args.problem, explicitItemChars(selected)), candidates, criteria, ...(rubric.groundTruthNote ? { groundTruthNote: rubric.groundTruthNote } : {}), repeats, pivots, seed: args.seed ?? 0, reviewStage: stage, domain: rubricDomain(rubric), images: await images(args.images, exec.signal), ...(trace ? { trace } : {}) }, exec.signal); return { result: { ...result, reviewStage: stage, criteriaSource: rubric.source }, selected } }) } }))
 
   ctx.tools.register(defineTool({ name: 'verifier_track', description: 'Use autonomously for a genuinely multi-step task when progress at explicit checkpoints is uncertain or needs evidence-based measurement. Deterministic goal/workflow orchestrators should call this directly when real checkpoints already exist. Do not use for a single completed answer or invent checkpoints.', parameters: { problem: { type: 'string', required: true }, steps: { type: 'array', items: { type: 'string' }, required: true }, checkpoints: { type: 'array', items: { type: 'integer' }, required: true }, repeats: commonParams.repeats, images: commonParams.images }, output: { schema: { type: 'object', additionalProperties: false, properties: { scores: { type: 'array', items: { type: 'number' }, required: true }, perRepeat: { type: 'array', items: { type: 'array', items: { type: 'number' } }, required: true }, diagnostics: diagnosticsSchema, calls: { type: 'integer', required: true }, stats: { ...statsSchema, required: true }, provider: { type: 'string', required: true }, model: { type: 'string', required: true }, judges: judgesSchema } }, render: (_args, value) => renderJson(value) }, timeoutMs: entry.timeoutMs * 20, async execute(args, exec) { requireEnabled(); const agent = requireAgent(exec.agent); return record('verifier_track', agent, async (trace) => { const { verifier, selected } = await engine(agent); if (args.steps.length > MAX_TRACK_STEPS) throw new Error('llm-verifier: steps must contain at most ' + MAX_TRACK_STEPS + ' entries'); const steps = explicitEvidence(args.steps, explicitItemChars(selected), explicitBudget(selected), 'steps'); const result = await verifier.track(sanitizeVerifierText(args.problem, explicitItemChars(selected)), steps, args.checkpoints, capped(args.repeats, 2, MAX_EXPLICIT_REPEATS, 'repeats'), exec.signal, await images(args.images, exec.signal), trace); return { result, selected } }) } }))
 
-  ctx.tools.register(defineTool({ name: 'verifier_current_session', description: 'Explicitly verify the current DSH session. Smart/strict policy can also invoke this gate automatically at the turn-stopping lifecycle boundary after consequential work with real tool evidence. Extracts the session, applies redaction and bounds, then sends the evidence to the configured verifier model.', parameters: { from_seq: { type: 'integer' }, to_seq: { type: 'integer' }, include_assistant_text: { type: 'boolean' }, redact_patterns: { type: 'array', items: { type: 'string' } }, max_chars: { type: 'integer' }, repeats: { type: 'integer' } }, output: { schema: { type: 'object', additionalProperties: false, properties: { sessionId: { type: 'string', required: true }, problem: { type: 'string', required: true }, score: { type: 'number', required: true }, baselineScore: { type: 'number', required: true }, winner: { type: 'string', enum: ['A', 'B', 'tie'], required: true }, criteria: { type: 'array', items: acceptanceCriterionResultSchema, required: true }, diagnostics: diagnosticsSchema, fromSeq: { type: 'integer', required: true }, toSeq: { type: 'integer', required: true }, omittedCharacters: { type: 'integer', required: true }, agreement: { type: 'number', required: true }, calls: { type: 'integer', required: true }, stats: { ...statsSchema, required: true }, provider: { type: 'string', required: true }, model: { type: 'string', required: true }, judges: judgesSchema } }, render: (_args, value) => renderJson(value) }, timeoutMs: entry.timeoutMs * 20, async execute(args, exec) { requireEnabled(); const agent = requireAgent(exec.agent); return verifySession(agent, { fromSeq: args.from_seq, toSeq: args.to_seq, includeAssistantText: args.include_assistant_text, redactPatterns: args.redact_patterns, maxChars: args.max_chars === undefined ? undefined : capped(args.max_chars, 200000, MAX_SESSION_CHARS, 'max_chars'), repeats: capped(args.repeats, 2, MAX_EXPLICIT_REPEATS, 'repeats') }, exec.signal) } }))
+  ctx.tools.register(defineTool({ name: 'verifier_current_session', description: 'Explicitly verify the current DSH session. Extracts the session, applies redaction and bounds, then sends the evidence to the configured verifier model.', parameters: { from_seq: { type: 'integer' }, to_seq: { type: 'integer' }, include_assistant_text: { type: 'boolean' }, redact_patterns: { type: 'array', items: { type: 'string' } }, max_chars: { type: 'integer' }, repeats: { type: 'integer' } }, output: { schema: { type: 'object', additionalProperties: false, properties: { sessionId: { type: 'string', required: true }, problem: { type: 'string', required: true }, score: { type: 'number', required: true }, baselineScore: { type: 'number', required: true }, winner: { type: 'string', enum: ['A', 'B', 'tie'], required: true }, criteria: { type: 'array', items: acceptanceCriterionResultSchema, required: true }, diagnostics: diagnosticsSchema, fromSeq: { type: 'integer', required: true }, toSeq: { type: 'integer', required: true }, omittedCharacters: { type: 'integer', required: true }, agreement: { type: 'number', required: true }, calls: { type: 'integer', required: true }, stats: { ...statsSchema, required: true }, provider: { type: 'string', required: true }, model: { type: 'string', required: true }, judges: judgesSchema } }, render: (_args, value) => renderJson(value) }, timeoutMs: entry.timeoutMs * 20, async execute(args, exec) { requireEnabled(); const agent = requireAgent(exec.agent); return verifySession(agent, { fromSeq: args.from_seq, toSeq: args.to_seq, includeAssistantText: args.include_assistant_text, redactPatterns: args.redact_patterns, maxChars: args.max_chars === undefined ? undefined : capped(args.max_chars, 200000, MAX_SESSION_CHARS, 'max_chars'), repeats: capped(args.repeats, 2, MAX_EXPLICIT_REPEATS, 'repeats') }, exec.signal) } }))
 }

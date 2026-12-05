@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **[破坏性] 收缩为 manual-only 显式评审**
+  - 删除 `smart` / `strict` 自动门控及 `agent/pre-step`、`agent/turn-stopping`、`llm/stream` 生命周期接线；插件不再自动 steering、不再在回合边界调用判官
+  - 删除语义自动路由、交付阶段调度、Team 自动门禁、请求级过程选优与 DeepSeek 辅助思考改写；对应 `src/routing/`、`src/process/`、`src/iot/`、Team gate 与活动提示模块一并移除
+  - 配置收敛为显式评审面：`acceptanceThreshold`、`evidenceMaxItemChars`、`evidenceMaxInputChars`、`workspaceEvidence`、判据、评审模型、缓存与定价；旧 `auto*` / `iot*` 键不再生效
+  - 客户端移除 model-menu、Session Panel、活动 chip 与自动策略/过程/IoT 设置；保留设置页、统计页、模型选择器与判决探针
+  - 离线回放收敛为阈值重放与解析器重放；显式工具 `verifier_compare` / `verifier_select` / `verifier_track` / `verifier_current_session` 保留
+
 ## 0.21.1 - 2026-11-28
 - **[DSH 0.2.3-alpha.3 / Cordis 4.2.0-alpha.2 / React 19] 对齐最新宿主运行时、响应式标准 Hook 与侧栏对话语义**
   - **依赖与兼容范围**：19 条 `@deepseek-ai/dsh-*` 开发依赖精确锁定至 `0.2.3-alpha.3`（新增编译期类型包 `@deepseek-ai/dsh-client-ui-responsive`，不列入启动硬注入），`@deepseek-ai/cordis` 开发依赖锁定至 `4.2.0-alpha.2` 且 `peerDependencies` 扩展 `|| ^4.2.0-alpha.2`；客户端编译与类型依赖随宿主升级至 React 19（`react` / `react-dom` `^19.3.1`、`@types/react` `~19.3.2`、`@types/react-dom` `~19.3.0`）；同步更新 `pnpm-workspace.yaml`、`tsdown.config.ts`、`tsconfig.local.json`（适配 `ui-primitives` / `ui-slots` 迁至 `lib/types/client/index.d.ts`）与 `scripts/check-harness-types.mjs`
