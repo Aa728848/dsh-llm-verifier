@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Config, resolveConfig } from '../../src/config/config.ts'
+import { Config, isVolatileConfigRef, resolveConfig, unwrapVolatileConfig } from '../../src/config/config.ts'
+
+const VOLATILE_WRITE = Symbol.for('cosmokit.volatile.write')
 
 describe('config - manual-only surface', () => {
   it('defaults to an explicit acceptance threshold and bounded evidence', () => {
@@ -28,9 +30,25 @@ describe('config - manual-only surface', () => {
   })
 
   it('schema keeps the same defaults and can disable workspace evidence', () => {
-    const parsed = Config({}) as { acceptanceThreshold?: number; workspaceEvidence?: boolean }
+    const parsed = unwrapVolatileConfig(Config({}))
     expect(parsed.acceptanceThreshold).toBe(0.65)
     expect(parsed.workspaceEvidence).toBe(true)
-    expect((Config({ workspaceEvidence: false }) as { workspaceEvidence?: boolean }).workspaceEvidence).toBe(false)
+    expect(unwrapVolatileConfig(Config({ workspaceEvidence: false })).workspaceEvidence).toBe(false)
+  })
+
+  it('returns a live volatile reference the host loader can commit in place', () => {
+    // The settings save path validates through Config, then writes the new snapshot into the
+    // reference the running fiber already holds. A plain object here silently discards the save.
+    const held = Config({}) as any
+    expect(isVolatileConfigRef(held)).toBe(true)
+    expect(Object.isFrozen(held.get())).toBe(true)
+    expect(held.get().acceptanceThreshold).toBe(0.65)
+
+    const next = Config({ acceptanceThreshold: 0.9, workspaceEvidence: false }) as any
+    held[VOLATILE_WRITE](next.get())
+
+    expect(held.get()).toMatchObject({ acceptanceThreshold: 0.9, workspaceEvidence: false })
+    expect(resolveConfig(held).acceptanceThreshold).toBe(0.9)
+    expect(resolveConfig(held).workspaceEvidence).toBe(false)
   })
 })

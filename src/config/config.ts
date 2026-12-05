@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import z from 'schemastery'
+import z from '@deepseek-ai/schemastery'
 import { CRITERIA_PRESET_IDS, type CriteriaPresetId } from '../scoring/core.ts'
 
 /** A configured rubric: a bundled task-class preset, or a markdown file. */
