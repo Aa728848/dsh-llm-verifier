@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+## 0.23.0 - 2026-12-12
 - **[破坏性] 删除统计看板、统计 API 与决策快照**
   - 移除客户端统计页、右侧栏「工具统计」入口与 `conversation.view` 注册；设置页保留，插件不再接管空白 composer
   - 移除 host 侧 `StatisticsStore`、`DecisionStore`、`/api/llm-verifier/statistics` 与旧 `/llm-verifier` RPC 通道，删除统计/决策查询和判官探针
