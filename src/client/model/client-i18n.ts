@@ -112,119 +112,14 @@ export const zh = {
   'settings.autosave.saving': '正在自动保存…',
 
   // Statistics Page
-  'stats.pageTitle': 'Verifier 工具统计',
-  'stats.updatedAt': '数据更新于 {time} · 自动记录四个验证工具的实际执行结果',
-  'stats.daysUnit': '{days} 天',
-  'stats.currentSession': '当前会话',
-  'stats.allSessions': '全部会话',
-  'stats.refresh': '刷新',
-  'probe.button': '判官自检',
-  'probe.running': '检测中…',
-  'probe.title': '判官自检',
-  'probe.note': '每个判官发一次真实调用，并强制重新探测评分通道；结果不计入统计',
-  'probe.reprobed': '已重新探测',
-  'probe.rubric': '生效判据：{source}（{count} 条）{file}',
-  'probe.rubricFallback': '自定义判据文件不可用：{error}（本次已退回编码判据）',
-  'probe.channel': '通道 {channel}',
-  'probe.scores': 'A {a} · B {b}',
-  'probe.latency': '{ms} ms',
-  'probe.calls': '{calls} 次调用',
-  'probe.failed': '失败',
-  'stats.requestFailed': '统计接口请求失败',
-  'stats.hostRestartHint': '请确认宿主已重启并加载最新版本的 dsh-llm-verifier。',
-  'stats.loading': '正在读取工具运行统计…',
-  'stats.costSummary': '{days} 天估算费用',
-  'stats.callsSummary': '{invocations} 次工具调用 · {calls} 次裁判模型请求',
-  'stats.successCalls': '成功调用',
-  'stats.failedCalls': '失败调用',
-  'stats.avgDuration': '平均耗时',
-  'stats.phase.explicit': '显式调用',
-  'stats.phase.compare': '两项对比',
-  'stats.phase.select': '多项优选',
-  'stats.phase.track': '进度跟踪',
-  'stats.phase.final': '最终验收',
-  'stats.phase.plan_review': '计划预审',
-  'stats.phase.team_task': 'Team 任务',
-  'stats.phase.semantic': '语义路由',
-  'stats.outcome.passed': '通过',
-  'stats.outcome.below-threshold': '未达标',
-  'stats.outcome.tie': '平局',
-  'stats.outcome.compared': '已比较',
-  'stats.outcome.error': '异常',
-  'stats.outcome.dropped-over-budget': '超预算丢弃',
-  'stats.outcome.invalid-references': '引用无效',
-  'stats.winner.tie': '平局',
-  'stats.verdict.winner': '胜方 {winner}',
-  'stats.verdict.scoreThreshold': '得分 {score}（阈值 {threshold}）',
-  'stats.verdict.scoreOnly': '得分 {score}',
-  'stats.verdict.checkpoints': '检查点 {scores}',
-  'stats.verdict.criteria': '标准 {criteria}',
 
   // Metrics
-  'metric.cacheHitRate': '评分缓存命中率',
-  'metric.cacheHitNote': '{hits} 命中 / {total} 次评分查询（本地复用，未调用模型）',
-  'metric.prefixCacheHitRate': '前缀缓存命中率',
-  'metric.prefixCacheHitNote': '输入 {cached} / {input} 命中（由模型服务计费口径统计）',
-  'metric.tokens': 'Token',
-  'metric.tokensNote': '输入 {input} · 输出 {output}',
-  'metric.avgModelCalls': '平均模型请求',
-  'metric.avgModelCallsNote': '{attempts} 次尝试 · {retries} 次重试',
-  'metric.scoringMode': '评分模式',
-  'metric.scoringModeNote': 'Top-logprobs · 显式标签 {explicit}',
 
   // Chart
-  'chart.title': '每日工具调用与模型请求趋势',
-  'chart.ariaLabel': '每日工具调用与模型请求趋势',
-  'chart.legendToolCalls': '工具调用',
-  'chart.legendModelCalls': '模型请求',
 
   // Tool breakdown table
-  'table.title': '工具运行明细',
-  'table.toolCount': '{count} 类工具',
-  'table.colTool': '工具',
-  'table.colInvocations': '调用',
-  'table.colSuccessRate': '成功率',
-  'table.colAvgDuration': '平均耗时',
-  'table.colModelCalls': '模型请求',
-  'table.colTokens': 'Token',
-  'table.colCacheHits': '缓存命中',
-  'table.colEstimatedCost': '估算费用',
-  'table.empty': '所选范围内还没有 Verifier 工具调用。后续执行会自动出现在这里。',
 
   // Recent invocations
-  'recent.title': '最近调用',
-  'recent.maxCount': '最多 50 条',
-  'recent.empty': '暂无记录',
-  'recent.decision': '决策快照',
-  'recent.decisionHide': '收起快照',
-  'recent.decisionLoading': '正在读取…',
-  'recent.decisionMissing': '找不到这次调用的快照（可能已被淘汰或从未捕获）',
-  'recent.decisionEmpty': '这次调用没有捕获到模型调用（命中缓存或已关闭捕获）',
-  'recent.decisionPrompt': '提示词',
-  'recent.decisionOutput': '原始回答',
-  'recent.details': '查看详情',
-  'recent.detailsHide': '收起详情',
-  'recent.detail.criterion': '判据',
-  'recent.detail.score': '分数',
-  'recent.detail.threshold': '阈值',
-  'recent.detail.calls': '模型调用 {calls}',
-  'recent.detail.tokens': '输入 {input} · 缓存 {cached} · 输出 {output}',
-  'recent.detail.scoreCache': '评分缓存 {hits} 命中 / {misses} 未命中',
-  'recent.detail.prefixCache': '前缀缓存命中 {rate}',
-  'recent.detail.cost': '预估成本 {cost}',
-  'recent.route.badge': '路由 {stage}→{destination}',
-  'recent.detail.usageIncomplete': '用量不完整',
-  'recent.detail.route': '周期 {cycle} · {trigger} · {stage}→{destination} · 第 {attempt} 次',
-  'recent.detail.routeReserved': '预留 {reserved} / 实评 {actual}',
-  'recent.detail.routeSkip': '跳过 {reason}',
-  'recent.detail.routeProcess': '交付 {replayed} · 生成 {generated} · 裁判 {judges}',
-  'recent.detail.replayOriginal': '原回复',
-  'recent.detail.replayCandidate': '备选',
-  'recent.detail.replayNone': '未回放',
-  'recent.detail.routeSameCandidate': '两份候选相同（未请裁判）',
-  'recent.detail.routeAugmented': '备选已注入失败证据',
-  'recent.detail.routeAlternativeModel': '备选模型 {model}',
-  'recent.detail.channelFallback': '通道降级 {count}',
 
   // Process-selection cycle pipeline (D9): one row per request the selection actually touched
   'processCycles.title': '过程选优周期',
@@ -249,10 +144,6 @@ export const zh = {
   'processCycles.stage.skip': '跳过 {reason}',
 
   // Model summary
-  'models.title': '模型汇总',
-  'models.calls': '{calls} 请求',
-  'models.tokens': '{tokens} Token',
-  'models.empty': '暂无模型调用',
 
   // Chat chip for the automatic stages that give no other sign of life
 
@@ -265,16 +156,9 @@ export const zh = {
   'process.failed': '过程选优未完成：保留原回复',
 
   // Slot label
-  'slot.statistics': '工具统计',
   'slot.globalDashboard': 'Verifier 看板',
-  'global.panelTitle': 'LLM Verifier 全局监控中心',
-  'global.panelIntro': '跨会话全局统计、裁判模型效能大盘与任务验收总览。',
-  'guide.verifier.title': 'Verifier 统计',
-  'guide.verifier.desc': '大模型复核工具调用、耗时与成本统计',
   'field.maxProcessCyclesPerTask.title': '每任务选优周期上限',
   'field.maxProcessCyclesPerTask.help': '每步选优时，单个任务允许的选优周期数。',
-  'field.captureDecisions.title': '保存决策快照',
-  'field.captureDecisions.help': '保存脱敏后的裁判提示词与原始回复。',
 
   // Settings page: navigation, profiles, validation
   'section.routing': '自动路由与过程选优',
@@ -315,7 +199,7 @@ export const zh = {
   'settings.summary.manualShort': '手动（仅工具）',
   'settings.summary.review': '阈值 {threshold} · 单项 {item} · 总量 {input}',
   'settings.summary.budgets': '任务 {task} · 会话 {session}',
-  'settings.summary.storage': '快照{state} · 缓存 {entries}',
+  'settings.summary.storage': '缓存上限 {entries}',
   'settings.summary.execution': '并发 {concurrency} · 超时 {timeout} ms',
   'settings.unit.ms': '毫秒',
   'settings.unit.chars': '字符',
@@ -325,18 +209,6 @@ export const zh = {
   // Session Panel (DSH 0.2.3+)
   'sessionPanel.title': 'LLM Verifier',
   'sessionPanel.running': '运行中',
-  'sessionPanel.count': '{count} 次',
-  'sessionPanel.countAlert': '{count} 次 · {issues} 告警',
-  'sessionPanel.foldMore': '展开其余 {count} 条',
-  'sessionPanel.foldLess': '收起',
-  'sessionPanel.foldName': '{label}（Verifier 记录）',
-  'sessionPanel.indicatorBusy': 'Verifier 正在运行',
-  'sessionPanel.indicatorAttention': 'Verifier 终验未通过',
-  'sessionPanel.openDashboard': '在右侧栏打开 Verifier 统计详情',
-  'sessionPanel.hoverModel': '裁判：{route}',
-  'sessionPanel.hoverOutcome': '结果：{outcome}',
-  'sessionPanel.hoverCost': '估算费用：{cost}',
-  'sessionPanel.tokens': '{tokens} tok',
   'sessionPanel.status.ok': '通过',
   'sessionPanel.status.warn': '告警',
   'sessionPanel.status.error': '失败',
@@ -470,119 +342,14 @@ export const en: I18nDict = {
   'settings.autosave.saving': 'Saving automatically…',
 
   // Statistics Page
-  'stats.pageTitle': 'Verifier Tool Statistics',
-  'stats.updatedAt': 'Updated at {time} · Automatically records execution results of the 4 verifier tools',
-  'stats.daysUnit': '{days} Days',
-  'stats.currentSession': 'Current Session',
-  'stats.allSessions': 'All Sessions',
-  'stats.refresh': 'Refresh',
-  'probe.button': 'Probe judges',
-  'probe.running': 'Probing…',
-  'probe.title': 'Judge probe',
-  'probe.note': 'One real call per judge, forcing a fresh scoring-channel probe; not counted in the statistics',
-  'probe.reprobed': 're-probed',
-  'probe.rubric': 'Rubric in effect: {source} ({count} criteria) {file}',
-  'probe.rubricFallback': 'Custom criteria file unusable: {error} (fell back to coding for this run)',
-  'probe.channel': 'channel {channel}',
-  'probe.scores': 'A {a} · B {b}',
-  'probe.latency': '{ms} ms',
-  'probe.calls': '{calls} calls',
-  'probe.failed': 'Failed',
-  'stats.requestFailed': 'Failed to query statistics API',
-  'stats.hostRestartHint': 'Please make sure the host has restarted and loaded the latest version of dsh-llm-verifier.',
-  'stats.loading': 'Loading tool execution statistics…',
-  'stats.costSummary': '{days}-Day Estimated Cost',
-  'stats.callsSummary': '{invocations} tool calls · {calls} judge requests',
-  'stats.successCalls': 'Successful',
-  'stats.failedCalls': 'Failed',
-  'stats.avgDuration': 'Avg Duration',
-  'stats.phase.explicit': 'Explicit',
-  'stats.phase.compare': 'Compare',
-  'stats.phase.select': 'Select',
-  'stats.phase.track': 'Track',
-  'stats.phase.final': 'Final Acceptance',
-  'stats.phase.plan_review': 'Plan Review',
-  'stats.phase.team_task': 'Team Task',
-  'stats.phase.semantic': 'Semantic Route',
-  'stats.outcome.passed': 'Passed',
-  'stats.outcome.below-threshold': 'Below Threshold',
-  'stats.outcome.tie': 'Tie',
-  'stats.outcome.compared': 'Compared',
-  'stats.outcome.error': 'Error',
-  'stats.outcome.dropped-over-budget': 'Dropped (over budget)',
-  'stats.outcome.invalid-references': 'Invalid references',
-  'stats.winner.tie': 'Tie',
-  'stats.verdict.winner': 'Winner {winner}',
-  'stats.verdict.scoreThreshold': 'Score {score} (threshold {threshold})',
-  'stats.verdict.scoreOnly': 'Score {score}',
-  'stats.verdict.checkpoints': 'Checkpoints {scores}',
-  'stats.verdict.criteria': 'Criteria {criteria}',
 
   // Metrics
-  'metric.cacheHitRate': 'Score Cache Hit Rate',
-  'metric.cacheHitNote': '{hits} hits / {total} lookups (reused locally, no model call)',
-  'metric.prefixCacheHitRate': 'Prefix Cache Hit Rate',
-  'metric.prefixCacheHitNote': '{cached} of {input} input tokens served from cache',
-  'metric.tokens': 'Tokens',
-  'metric.tokensNote': 'Input {input} · Output {output}',
-  'metric.avgModelCalls': 'Avg Model Calls',
-  'metric.avgModelCallsNote': '{attempts} attempts · {retries} retries',
-  'metric.scoringMode': 'Scoring Mode',
-  'metric.scoringModeNote': 'Top-logprobs · Explicit tags {explicit}',
 
   // Chart
-  'chart.title': 'Daily Tool Calls & Model Requests Trend',
-  'chart.ariaLabel': 'Daily tool calls and model requests trend',
-  'chart.legendToolCalls': 'Tool Calls',
-  'chart.legendModelCalls': 'Model Requests',
 
   // Tool breakdown table
-  'table.title': 'Tool Breakdown',
-  'table.toolCount': '{count} Tool Types',
-  'table.colTool': 'Tool',
-  'table.colInvocations': 'Calls',
-  'table.colSuccessRate': 'Success Rate',
-  'table.colAvgDuration': 'Avg Duration',
-  'table.colModelCalls': 'Model Calls',
-  'table.colTokens': 'Tokens',
-  'table.colCacheHits': 'Cache Hits',
-  'table.colEstimatedCost': 'Estimated Cost',
-  'table.empty': 'No verifier tool calls found in the selected range. Subsequent executions will appear here automatically.',
 
   // Recent invocations
-  'recent.title': 'Recent Invocations',
-  'recent.maxCount': 'Max 50',
-  'recent.empty': 'No records',
-  'recent.decision': 'Decision snapshot',
-  'recent.decisionHide': 'Hide snapshot',
-  'recent.decisionLoading': 'Loading…',
-  'recent.decisionMissing': 'No snapshot for this invocation (pruned, or never captured)',
-  'recent.decisionEmpty': 'No model calls were captured for this invocation (cache hit, or capture disabled)',
-  'recent.decisionPrompt': 'Prompt',
-  'recent.decisionOutput': 'Raw answer',
-  'recent.details': 'Details',
-  'recent.detailsHide': 'Hide details',
-  'recent.detail.criterion': 'Criterion',
-  'recent.detail.score': 'Score',
-  'recent.detail.threshold': 'Threshold',
-  'recent.detail.calls': '{calls} model calls',
-  'recent.detail.tokens': 'input {input} · cached {cached} · output {output}',
-  'recent.detail.scoreCache': 'score cache {hits} hits / {misses} misses',
-  'recent.detail.prefixCache': 'prefix cache {rate}',
-  'recent.detail.cost': 'est. {cost}',
-  'recent.route.badge': 'route {stage}→{destination}',
-  'recent.detail.usageIncomplete': 'usage incomplete',
-  'recent.detail.route': 'cycle {cycle} · {trigger} · {stage}→{destination} · try {attempt}',
-  'recent.detail.routeReserved': 'reserved {reserved} / actual {actual}',
-  'recent.detail.routeSkip': 'skip {reason}',
-  'recent.detail.routeProcess': 'delivered {replayed} · generated {generated} · judges {judges}',
-  'recent.detail.replayOriginal': 'original reply',
-  'recent.detail.replayCandidate': 'alternative',
-  'recent.detail.replayNone': 'not replayed',
-  'recent.detail.routeSameCandidate': 'identical candidates (no judge called)',
-  'recent.detail.routeAugmented': 'alternative generated with the failure evidence',
-  'recent.detail.routeAlternativeModel': 'alternative model {model}',
-  'recent.detail.channelFallback': 'channel fallbacks {count}',
 
   // Process-selection cycle pipeline (D9): one row per request the selection actually touched
   'processCycles.title': 'Process Selection Cycles',
@@ -607,10 +374,6 @@ export const en: I18nDict = {
   'processCycles.stage.skip': 'skipped {reason}',
 
   // Model summary
-  'models.title': 'Model Summary',
-  'models.calls': '{calls} Requests',
-  'models.tokens': '{tokens} Tokens',
-  'models.empty': 'No model calls',
 
   // Chat chip for the automatic stages that give no other sign of life
 
@@ -623,16 +386,9 @@ export const en: I18nDict = {
   'process.failed': 'Process selection did not finish: the original reply was kept',
 
   // Slot label
-  'slot.statistics': 'Statistics',
   'slot.globalDashboard': 'Verifier Dashboard',
-  'global.panelTitle': 'LLM Verifier Global Dashboard',
-  'global.panelIntro': 'Cross-session statistics, judge model metrics, and task acceptance overview.',
-  'guide.verifier.title': 'Verifier Stats',
-  'guide.verifier.desc': 'LLM verifier tool calls, duration and cost statistics',
   'field.maxProcessCyclesPerTask.title': 'Process cycles per task',
   'field.maxProcessCyclesPerTask.help': 'Process-selection cycles allowed per task in Every-step mode.',
-  'field.captureDecisions.title': 'Keep decision snapshots',
-  'field.captureDecisions.help': 'Keep sanitized judge prompts and raw responses.',
 
   // Settings page: navigation, profiles, validation
   'section.routing': 'Routing & Process Selection',
@@ -673,7 +429,7 @@ export const en: I18nDict = {
   'settings.summary.manualShort': 'Manual (tools only)',
   'settings.summary.review': 'Threshold {threshold} · item {item} · input {input}',
   'settings.summary.budgets': 'Task {task} · session {session}',
-  'settings.summary.storage': 'Snapshots {state} · cache {entries}',
+  'settings.summary.storage': 'Cache up to {entries}',
   'settings.summary.execution': 'Concurrency {concurrency} · timeout {timeout} ms',
   'settings.unit.ms': 'ms',
   'settings.unit.chars': 'chars',
@@ -683,18 +439,6 @@ export const en: I18nDict = {
   // Session Panel (DSH 0.2.3+)
   'sessionPanel.title': 'LLM Verifier',
   'sessionPanel.running': 'Running',
-  'sessionPanel.count': '{count}',
-  'sessionPanel.countAlert': '{count} · {issues} alert',
-  'sessionPanel.foldMore': 'Show {count} more',
-  'sessionPanel.foldLess': 'Show less',
-  'sessionPanel.foldName': '{label} verifier records',
-  'sessionPanel.indicatorBusy': 'Verifier active',
-  'sessionPanel.indicatorAttention': 'Verifier attention needed',
-  'sessionPanel.openDashboard': 'Open Verifier statistics in the right sidebar',
-  'sessionPanel.hoverModel': 'Judge: {route}',
-  'sessionPanel.hoverOutcome': 'Outcome: {outcome}',
-  'sessionPanel.hoverCost': 'Est. cost: {cost}',
-  'sessionPanel.tokens': '{tokens} tok',
   'sessionPanel.status.ok': 'Passed',
   'sessionPanel.status.warn': 'Alert',
   'sessionPanel.status.error': 'Failed',
@@ -781,21 +525,6 @@ export function duration(value: number): string {
 export function dateTime(value: number, lang: 'zh' | 'en' = 'en'): string {
   const locale = lang === 'zh' ? 'zh-CN' : 'en-US'
   return new Intl.DateTimeFormat(locale, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(value)
-}
-
-export interface VerdictSummary {
-  phase?: string
-  outcome?: string
-  score?: number
-  /** Per-checkpoint progression of a `verifier_track` verdict, oldest first; absent on older records. */
-  scores?: number[]
-  /** Candidate B's score of a two-way comparison; `score` is the winning side. */
-  scoreB?: number
-  /** Per-criterion A-side scores of a session acceptance; the mean alone can hide a failed requirement. */
-  criteria?: Array<{ id: string; score: number }>
-  baselineScore?: number
-  winner?: 'A' | 'B' | 'tie'
-  threshold?: number
 }
 
 export function resolveCacheDirOnSave(
@@ -889,68 +618,4 @@ export function sectionForSave(
 
 export function computeJudgeCount(extraJudgesCount: number): number {
   return 1 + Math.max(0, extraJudgesCount)
-}
-
-export function isVerdictFailed(verdict?: VerdictSummary | null, success: boolean = true): boolean {
-  if (!success) return true
-  if (!verdict) return false
-  return verdict.outcome === 'below-threshold' || verdict.outcome === 'error'
-}
-
-export function formatPercentage(val: number): string {
-  if (!Number.isFinite(val)) return '--'
-  return `${(val * 100).toFixed(1)}%`
-}
-
-export function formatVerdictDetails(
-  verdict: VerdictSummary,
-  t: I18nDict,
-): {
-  outcomeText?: string
-  phaseText?: string
-  scoreText?: string
-  checkpointsText?: string
-  criteriaText?: string
-  winnerText?: string
-  isFailed: boolean
-} {
-  const isFailed = verdict.outcome === 'below-threshold' || verdict.outcome === 'error'
-  const outcomeKey = verdict.outcome ? (`stats.outcome.${verdict.outcome}` as keyof I18nDict) : undefined
-  const outcomeText = outcomeKey && t[outcomeKey] ? t[outcomeKey] : verdict.outcome
-
-  const phaseKey = verdict.phase ? (`stats.phase.${verdict.phase}` as keyof I18nDict) : undefined
-  const phaseText = phaseKey && t[phaseKey] ? t[phaseKey] : verdict.phase
-
-  let scoreText: string | undefined
-  if (typeof verdict.score === 'number') {
-    const scorePct = formatPercentage(verdict.score)
-    if (typeof verdict.threshold === 'number') {
-      const threshPct = formatPercentage(verdict.threshold)
-      scoreText = tFormat(t['stats.verdict.scoreThreshold'], { score: scorePct, threshold: threshPct })
-    } else {
-      scoreText = tFormat(t['stats.verdict.scoreOnly'], { score: scorePct })
-    }
-  }
-
-  // One track verdict carries a whole progression; showing only the newest score
-  // hides why the route decided to continue.
-  let checkpointsText: string | undefined
-  if (Array.isArray(verdict.scores) && verdict.scores.length > 1) {
-    checkpointsText = tFormat(t['stats.verdict.checkpoints'], { scores: verdict.scores.map(formatPercentage).join(' → ') })
-  }
-
-  // The acceptance mean can hide a requirement that failed on its own, so the breakdown
-  // is what tells the reader which one is holding the task back.
-  let criteriaText: string | undefined
-  if (Array.isArray(verdict.criteria) && verdict.criteria.length > 0) {
-    criteriaText = tFormat(t['stats.verdict.criteria'], { criteria: verdict.criteria.map(criterion => criterion.id + ' ' + formatPercentage(criterion.score)).join(' · ') })
-  }
-
-  let winnerText: string | undefined
-  if (verdict.winner) {
-    const winnerValue = verdict.winner === 'tie' ? t['stats.winner.tie'] : verdict.winner
-    winnerText = tFormat(t['stats.verdict.winner'], { winner: winnerValue })
-  }
-
-  return { outcomeText, phaseText, scoreText, checkpointsText, criteriaText, winnerText, isFailed }
 }

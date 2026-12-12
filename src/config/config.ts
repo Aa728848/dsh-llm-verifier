@@ -31,8 +31,6 @@ export interface Config {
   /** Character caps for the evidence block sent to a judge. */
   evidenceMaxItemChars?: number
   evidenceMaxInputChars?: number
-  /** Persist a bounded snapshot of every verifier model call. */
-  captureDecisions?: boolean
   /** Rubric used by explicit reviews. */
   criteriaPreset?: CriteriaPresetSelection
   criteriaFile?: string
@@ -68,7 +66,6 @@ export interface ResolvedConfig {
   acceptanceThreshold: number
   evidenceMaxItemChars: number
   evidenceMaxInputChars: number
-  captureDecisions: boolean
   criteriaPreset: CriteriaPresetSelection
   criteriaFile: string
   workspaceEvidence: boolean
@@ -255,7 +252,6 @@ export const Config = markVolatile(z.object({
   acceptanceThreshold: z.number().min(0).max(1).default(0.65),
   evidenceMaxItemChars: z.number().step(1).min(100).default(20000),
   evidenceMaxInputChars: z.number().step(1).min(1000).default(60000),
-  captureDecisions: z.boolean().default(true),
   criteriaPreset: z.union([...CRITERIA_PRESET_IDS, 'custom'] as const).default('coding'),
   criteriaFile: z.string().default(''),
   workspaceEvidence: z.boolean().default(true),
@@ -380,7 +376,6 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     acceptanceThreshold,
     evidenceMaxItemChars,
     evidenceMaxInputChars,
-    captureDecisions: config.captureDecisions ?? true,
     criteriaPreset,
     criteriaFile,
     workspaceEvidence: config.workspaceEvidence ?? true,

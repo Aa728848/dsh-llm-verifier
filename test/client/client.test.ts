@@ -7,10 +7,6 @@ import {
   resolveCacheDirOnSave,
   sameSettingValue,
   sectionForSave,
-  isVerdictFailed,
-  formatPercentage,
-  formatVerdictDetails,
-  type VerdictSummary,
 } from '../../src/client/model/client-i18n.ts'
 import {
   type ExtraJudgeDraft,
@@ -157,45 +153,11 @@ describe('settings save layer', () => {
   })
 })
 
-describe('verdict dashboard helpers', () => {
-  it('formats percentages and identifies failures', () => {
-    expect(formatPercentage(0.854)).toBe('85.4%')
-    expect(formatPercentage(Number.NaN)).toBe('--')
-    expect(isVerdictFailed(undefined, false)).toBe(true)
-    expect(isVerdictFailed({ outcome: 'passed' }, true)).toBe(false)
-    expect(isVerdictFailed({ outcome: 'below-threshold' }, true)).toBe(true)
-  })
-
-  it('formats a final verdict with score, threshold, criteria and winner', () => {
-    const verdict: VerdictSummary = {
-      phase: 'final', outcome: 'below-threshold', score: 0.6667, threshold: 0.65, winner: 'A',
-      criteria: [{ id: 'specification', score: 1 }, { id: 'error_signals', score: 0 }],
-    }
-    const details = formatVerdictDetails(verdict, zh)
-    expect(details.outcomeText).toBe('未达标')
-    expect(details.scoreText).toContain('66.7%')
-    expect(details.criteriaText).toContain('specification 100.0%')
-    expect(details.winnerText).toBe('胜方 A')
-    expect(details.isFailed).toBe(true)
-  })
-
-  it('renders checkpoint progression and falls back to unknown phases', () => {
-    expect(formatVerdictDetails({ outcome: 'below-threshold', score: 0.5, scores: [0, 0.5] }, en).checkpointsText)
-      .toContain('0.0% → 50.0%')
-    const unknown = formatVerdictDetails({ phase: 'custom_phase', outcome: 'custom_outcome' }, zh)
-    expect(unknown.phaseText).toBe('custom_phase')
-    expect(unknown.outcomeText).toBe('custom_outcome')
-  })
-})
-
 const DESIGN_TOKENS: ReadonlySet<string> = new Set([
   '--dsw-alias-bg-mask-2',
   '--dsw-alias-bg-module-platform',
-  '--dsw-alias-bg-multi-select',
   '--dsw-alias-border-l1',
   '--dsw-alias-border-l2',
-  '--dsw-alias-border-l3',
-  '--dsw-alias-interactive-bg-hover',
   '--dsw-alias-label-primary',
   '--dsw-alias-label-secondary',
   '--dsw-alias-label-tertiary',
@@ -276,18 +238,16 @@ describe('manual-only settings page source', () => {
   })
 })
 
-describe('statistics page source', () => {
+describe('statistics removal', () => {
   const source = readFileSync(fileURLToPath(new URL('../../src/client/view/client.tsx', import.meta.url)), 'utf8')
 
-  it('keeps the statistics dashboard and judge probe, without process-cycle panels', () => {
-    expect(source).toContain('export function StatisticsPage')
-    expect(source).toContain("const payload = { kind: 'probe' }")
-    expect(source).toContain("'llm-verifier/statistics'")
-    expect(source).toContain("t['probe.button']")
+  it('exposes no statistics page, statistics route, right sidebar, or conversation view', () => {
+    expect(source).not.toContain('StatisticsPage')
+    expect(source).not.toContain("'llm-verifier/statistics'")
+    expect(source).not.toContain("const payload = { kind: 'probe' }")
+    expect(source).not.toContain('sidebar.right')
+    expect(source).not.toContain('conversation.view')
     expect(source).not.toContain('processCycles')
-    expect(source).not.toContain('buildProcessCycles')
-    expect(source).not.toContain('VerifierActivityChip')
-    expect(source).not.toContain('VerifierSessionPanel')
   })
 })
 
@@ -304,7 +264,7 @@ describe('manual-only client surface', () => {
 })
 
 describe('DSH client slot assembly', () => {
-  it('registers only settings, the statistics view, and the right sidebar', async () => {
+  it('registers only the settings section and its navigation icon', async () => {
     vi.resetModules()
     vi.doMock('@deepseek-ai/dsh-client-ui-primitives', () => ({ Button: () => null, IconRefreshOutlineRegular: undefined, IconRefreshOutline16: undefined }))
     vi.doMock('@deepseek-ai/dsh-client-ui-model-selection/client', () => ({ apply: undefined }))
@@ -333,16 +293,9 @@ describe('DSH client slot assembly', () => {
       },
     }
     clientModule.apply(mockCtx as never)
-    expect(injectedSlots.sort()).toEqual([
-      'conversation.view',
-      'settings.section',
-      'settings.section.icon',
-      'sidebar.right.pane.tab',
-      'sidebar.right.pane.tab.title',
-    ])
+    expect(injectedSlots.sort()).toEqual(['settings.section', 'settings.section.icon'])
     expect(registered).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'settings.section.icon', id: 'llm-verifier' }),
-      expect.objectContaining({ name: 'conversation.view', id: 'llm-verifier-statistics' }),
     ]))
     const settingsReg = registered.find(entry => entry.name === 'settings.section' && entry.id === 'llm-verifier')
     const settingsProps = settingsReg?.inject?.() as { remote: unknown; getRemoteService?: (name: 'remote.models' | 'remote.session') => unknown }
@@ -351,7 +304,7 @@ describe('DSH client slot assembly', () => {
     const { readHostModelCatalog } = await import('../../src/client/model/client-native-model.ts')
     await expect(readHostModelCatalog(settingsProps.remote as never, settingsProps.getRemoteService)).resolves.toEqual({ groups: [], failures: [] })
     expect(modelsCatalog).toHaveBeenCalledOnce()
-    for (const removed of ['conversation.input.dock', 'conversation.session.panel.section', 'conversation.input.model.options', 'conversation.input.model.pane']) {
+    for (const removed of ['conversation.view', 'sidebar.right.pane.tab', 'conversation.input.dock', 'conversation.session.panel.section', 'conversation.input.model.options', 'conversation.input.model.pane']) {
       expect(injectedSlots).not.toContain(removed)
     }
   })

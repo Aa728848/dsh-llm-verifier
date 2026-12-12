@@ -13,7 +13,6 @@ export interface Values {
   acceptanceThreshold: number
   evidenceMaxItemChars: number
   evidenceMaxInputChars: number
-  captureDecisions: boolean
   criteriaPreset: 'coding' | 'debug' | 'research' | 'ops' | 'writing' | 'custom'
   criteriaFile: string
   workspaceEvidence: boolean
@@ -43,7 +42,6 @@ export const CONFIG_DEFAULTS: Values = {
   acceptanceThreshold: 0.65,
   evidenceMaxItemChars: 20000,
   evidenceMaxInputChars: 60000,
-  captureDecisions: true,
   criteriaPreset: 'coding',
   criteriaFile: '',
   workspaceEvidence: true,
@@ -153,7 +151,6 @@ export const FIELDS: readonly FieldSpec[] = [
   number('retryBaseDelayMs', 'execution', { min: 1, integer: true, unitKey: 'settings.unit.ms' }),
   number('timeoutMs', 'execution', { min: 1, integer: true, unitKey: 'settings.unit.ms' }),
 
-  toggle('captureDecisions', 'storage'),
   text('cacheDir', 'storage', true),
   number('cacheMaxEntries', 'storage', { min: 1, integer: true }),
 
@@ -207,7 +204,6 @@ export function valuesFromView(view: Record<string, unknown> | undefined): Value
     acceptanceThreshold: numberOr('acceptanceThreshold'),
     evidenceMaxItemChars: numberOr('evidenceMaxItemChars'),
     evidenceMaxInputChars: numberOr('evidenceMaxInputChars'),
-    captureDecisions: v.captureDecisions !== false,
     criteriaPreset: preset,
     criteriaFile: typeof v.criteriaFile === 'string' ? v.criteriaFile.trim() : '',
     workspaceEvidence: v.workspaceEvidence !== false,
@@ -321,7 +317,6 @@ export function sectionSummary(id: SectionId, values: Values, t: Translate, form
       })
     case 'storage':
       return format('settings.summary.storage', {
-        state: values.captureDecisions ? label('settings.summary.on') : label('settings.summary.off'),
         entries: values.cacheMaxEntries,
       })
     case 'execution':

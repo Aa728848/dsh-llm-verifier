@@ -2,7 +2,7 @@
 
 ## 背景
 
-本插件声明支持 DSH 0.2 系列（`>=0.2.0-rc.1 <0.3.0-0`）。已支持的版本之间换掉了若干插件消费的接口形态，代码中还保留着更早版本留下的读取分支；同一个差异散落在多个调用点会立刻分叉。
+本插件声明支持 DSH 0.3 系列（`>=0.3.0-rc.1 <0.4.0-0`）。已支持的版本之间换掉了若干插件消费的接口形态，代码中还保留着更早版本留下的读取分支；同一个差异散落在多个调用点会立刻分叉。
 
 ## 决定
 
@@ -20,13 +20,8 @@
 | `dsh-claude-style` 的可选外部选择器、DSH 原生选择器与旧控件 | `client/view/host-model-select.tsx` 按能力探测，共用同一受控目录 |
 | DSH 原生模型选择器未从包入口导出，旧宿主又可能缺少其注册形态；新列表子插槽省略 `options`，keyed 详情子插槽传入 `entryKey`；0.2.3-alpha.3+ 要求标准 Hook `useMobile` / `useDocumentPortal`（设置页亦优先读 `useMediaQuery`） | `client/model/client-native-model.ts` 的 `captureNativeModelSelect()` / `renderNativeModelSlot()` / `resolveNativeModelHooks()` / `fallbackUseMediaQuery()`；缺失时降级兜底或退回旧控件 |
 | 模型目录 Remote 命名空间（0.2.3-alpha.4+ `remote.models.catalog()` 与旧 `remote.session.modelCatalog()`；Cordis traceable proxy 对未在 `inject` 声明的 `remote.models` 直接抛错） | `client/model/client-native-model.ts` 的 `readHostModelCatalog()`：优先经 `ctx.get('remote.models')` 读取并调用 `catalog()`，缺失时回退 `remote.session.modelCatalog()`；活跃端点报错按 D3 直接抛出 |
-| 子代理会话分类（0.2.3-alpha.3+ 侧栏对话 `origin: 'side'` 亦携带 `parentSession`） | `routing/auto.ts` 的 `isSubagentSession()`：`origin` 存在时仅认 `'subagent'`，无 `origin` 时回退 `parentSession` |
-| 子代理委托工具实例名（`subagent` / `subagent_fork` / `subagent_oar` / `subagent_*`） | `routing/router.ts` 的 `isSubagentDelegationTool()` |
-| 具名子代理结算（`subagent/catalog` 映射与通知主语）及 `interrupt_agent` 参数（`agent` / `target` / `agent_id`） | `routing/auto.ts` 的 `hasPendingSubagents()` / `interruptAgentTarget()` |
-| 免工具 `action-card` 围栏代码块与 `action-cards/decision` 决策事件（0.2.2-rc.5+） | `routing/auto.ts` 的 `hasActionCardFence()` / `inspectUserInteractionPause()` |
 | 凭证读取（已挂载 `credentials` 服务优先；无服务时探测 `resolveCredentialRef` 启动环境与 `normalizeApiKey` 校验） | `judge/top-logprobs.ts` 的 `credential()` |
-| Session Panel 插槽及可选原语（`HoverCard` / `HoverCardGroup`）、`useSessionStatus`（`Map` / 普通对象）与 0.2.3-alpha.3 自绘 6×6 角标指示点 | `client/view/session-panel.tsx` 按能力探测并自绘圆点与外圈，旧宿主由 `slots.inject` 静默跳过 |
-| 主对话模型菜单钻取扩展（`openPane` / `Switch` / `IconChevronRightOutlineRegular` 能力探测） | `client/view/model-menu.tsx`，无 `openPane` 的旧宿主自动隐身 |
+| Session 活动面板（`sessionProjections.register` + `sessions.list.projectionsBySession`） | host：`plugin/activity.ts` 只注册 `verifierActivity` 投影；client：`client/model/client-activity.ts` 在 `ctx.inject(['sessions', 'sessionPanelActivities'])` 可用时注册，缺失时静默跳过 |
 
 ## 后果
 

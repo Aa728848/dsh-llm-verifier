@@ -8,15 +8,17 @@
 
 | 位置 | 装什么 |
 | --- | --- |
-| `src/plugin/` | 插件装配：四个工具注册、设置、RPC 路由、对外导出 |
+| `src/plugin/` | 插件装配：四个工具注册、设置、Session 活动投影注册、对外导出 |
+| `src/activity.ts` | Session 活动投影的共享类型与工具名判定 |
+| `src/plugin/activity.ts` | 把 `tool/call` / `tool/result` 折叠成 `verifierActivity` 投影 |
 | `src/config/` | 配置 schema 与严格校验；判据预设解析与自定义判据回退 |
 | `src/scoring/` | 纯函数：A–T 标尺、分数期望、提示词构造、锦标赛、Bradley–Terry |
 | `src/judge/` | 裁判调用面：超时重试、并发限流、logprobs 通道与能力记忆、四层定价、图片 |
 | `src/engine/` | compare / select / track 编排、位置交换、多裁判聚合；评分缓存 |
 | `src/transcript/` | 会话提取与脱敏、宿主事件访问兼容层、真实文件改动证据、话题侧车目录 |
-| `src/telemetry/` | 调用统计与决策快照 |
 | `src/replay/` | 离线回放：阈值重放与解析器重放 |
-| `src/client/` | React 设置页与统计看板 |
+| `src/client/` | React 设置页 |
+| `src/client/model/client-activity.ts` | 把 `verifierActivity` 投影注册到 Session 活动面板 |
 | `locale/` | 插件管理页与市场读取的本地化显示元数据 |
 | `test/<域>/` | 与 `src/<域>/` 同名的单测 |
 | `scripts/` | 构建、类型门禁、离线回放、发版 |

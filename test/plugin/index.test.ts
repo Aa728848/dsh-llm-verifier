@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
 import { apply } from '../../src/plugin/index.ts'
 
 function assemble(config: Record<string, unknown> = {}) {
-  const tools = new Map<string, { description?: string; environment?: string; output?: { schema?: { properties?: Record<string, unknown> } } }>()
+  const tools = new Map<string, { description?: string; host?: string; output?: { schema?: { properties?: Record<string, unknown> } } }>()
   const hooks = new Map<string, unknown>()
   const rpc = new Map<string, unknown>()
   const ctx = {
@@ -28,7 +29,7 @@ describe('plugin assembly - manual only', () => {
     const { tools } = assemble({ provider: 'deepseek-official', model: 'deepseek-flash' })
     expect([...tools.keys()].sort()).toEqual(['verifier_compare', 'verifier_current_session', 'verifier_select', 'verifier_track'])
     for (const [name, definition] of tools) {
-      expect(definition.environment, name).toBe('independent')
+      expect(definition.host, name).toBe('independent')
     }
     expect(tools.get('verifier_current_session')?.description).not.toMatch(/smart|strict|automatic/i)
   })
@@ -41,8 +42,19 @@ describe('plugin assembly - manual only', () => {
     expect(hooks.has('agent/disposed')).toBe(true)
   })
 
-  it('registers only the statistics/decision/probe RPC endpoints', () => {
+  it('registers no statistics, decision, or probe RPC endpoints', () => {
     const { rpc } = assemble()
-    expect([...rpc.keys()]).toEqual(['/llm-verifier'])
+    expect([...rpc.keys()]).toEqual([])
+  })
+
+  it('declares one DSH 0.3 support range across engines and every host peer', () => {
+    const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+    const range = '>=0.3.0-rc.1 <0.4.0-0'
+    expect(manifest.engines.dsh).toBe(range)
+    const dshPeers = Object.entries(manifest.peerDependencies as Record<string, string>)
+      .filter(([name]) => name.startsWith('@deepseek-ai/dsh-'))
+      .map(([name, declared]) => [name, declared])
+    expect(dshPeers).toHaveLength(8)
+    for (const [name, declared] of dshPeers) expect(declared, name).toBe(range)
   })
 })

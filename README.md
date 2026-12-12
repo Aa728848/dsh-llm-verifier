@@ -7,7 +7,7 @@
 主 Agent 干活，另一个模型只在你明确调用时复核：比较候选、检查进度、验收会话。
 
 [![license](https://img.shields.io/badge/license-MIT-2EA44F.svg)](LICENSE)
-[![dsh](https://img.shields.io/badge/dsh-0.2.0%20%E2%80%93%200.2.2-blue.svg)](docs/HOST-COMPAT.md)
+[![dsh](https://img.shields.io/badge/dsh-0.3.0--rc.1-blue.svg)](docs/HOST-COMPAT.md)
 
 </div>
 
@@ -16,7 +16,8 @@
 - **裁判不是主模型**。判官在设置里任选 Provider 与模型，只看观测到的 stdout/stderr、真实文件 diff 与会话证据，不看 Agent 的自我陈述。
 - **四个显式工具**：两个候选做比较、多个候选择优、长任务看进度、整个会话判交付。
 - **不自动接管回合**。没有 `smart` / `strict`，没有自动 steering，也没有生命周期边界上的隐式评审；是否调用、评审什么，由调用方明确决定。
-- **判决可解释**。每次调用都有逐判据分数、实际走的评分通道、token 与费用，看板能回答“这次为什么没通过”。
+- **判决可解释**。每次调用都有逐判据分数、实际走的评分通道、token 与费用，工具结果本身能回答“这次为什么没通过”。
+- **Session 活动面板**。显式评审的运行中、完成、失败与取消状态显示在 Session 面板，不轮询统计 API，也不保留调用历史。
 - **数据不出你选定的判官边界**。证据先脱敏、限长，只发给你选定的判官。
 
 ## 安装
@@ -48,7 +49,7 @@ dsh web
 
 ## 已移除
 
-`smart` / `strict` 自动门控、语义自动路由、交付阶段调度、Team 自动门禁、请求级过程选优、DeepSeek 辅助思考改写，以及对应的 Session Panel / 模型菜单快捷控制。保留显式评审、真实证据链、统计看板、离线回放与设置页。
+`smart` / `strict` 自动门控、语义自动路由、交付阶段调度、Team 自动门禁、请求级过程选优、DeepSeek 辅助思考改写、统计看板与决策快照，以及旧的 Session Panel / 模型菜单快捷控制。保留显式评审、真实证据链、Session 活动面板、离线回放与设置页。
 
 ## 文档
 

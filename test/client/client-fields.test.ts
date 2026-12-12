@@ -45,7 +45,6 @@ describe('manual-only settings field registry', () => {
       'autoPriceOnline',
       'cacheDir',
       'cacheMaxEntries',
-      'captureDecisions',
       'criteriaFile',
       'criteriaPreset',
       'enabled',
@@ -112,7 +111,7 @@ describe('manual-only settings field registry', () => {
   it('mirrors resolveConfig scalar defaults exactly', () => {
     const resolved = resolveConfig({ ...base, extraJudges: [] }) as unknown as Record<string, unknown>
     for (const key of [
-      'enabled', 'acceptanceThreshold', 'evidenceMaxItemChars', 'evidenceMaxInputChars', 'captureDecisions',
+      'enabled', 'acceptanceThreshold', 'evidenceMaxItemChars', 'evidenceMaxInputChars',
       'criteriaPreset', 'criteriaFile', 'workspaceEvidence', 'maxTokens', 'temperature',
       'timeoutMs', 'maxConcurrency', 'maxRetries', 'retryBaseDelayMs', 'cacheDir', 'cacheMaxEntries',
       'estimatedInputUsdPerMillion', 'estimatedOutputUsdPerMillion', 'estimatedCachedInputUsdPerMillion',

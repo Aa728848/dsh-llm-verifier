@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **[破坏性] 删除统计看板、统计 API 与决策快照**
+  - 移除客户端统计页、右侧栏「工具统计」入口与 `conversation.view` 注册；设置页保留，插件不再接管空白 composer
+  - 移除 host 侧 `StatisticsStore`、`DecisionStore`、`/api/llm-verifier/statistics` 与旧 `/llm-verifier` RPC 通道，删除统计/决策查询和判官探针
+  - 移除 `captureDecisions` 设置项及 `runStats` 之外的调用遥测；四个工具的返回值仍带逐判据分数、评分通道、token、费用与 `provider`/`model`
+
+- **新增 Session 活动面板**
+  - host 新增 `verifierActivity` session projection，只读折叠 `tool/call` / `tool/result`，最多保留最近 12 次显式评审，不写调用历史文件
+  - 客户端在 `sessionPanelActivities` 可用时注册活动；运行中、完成、失败直接来自投影，不轮询统计 API
+
+- **[破坏性] 宿主支持范围升级至 DSH 0.3 系列**
+  - **依赖与兼容范围**：19 条 `@deepseek-ai/dsh-*` 开发依赖精确锁定至 `0.3.0-rc.1`，`@deepseek-ai/cordis` 锁定至 `4.2.0`，`@deepseek-ai/schemastery` 锁定至 `3.20.0`；`engines.dsh` 与 8 条 DSH peer 统一为 `>=0.3.0-rc.1 <0.4.0-0`，不再放行 0.2 系列；CI 与发布工作流同步升至 Node 24，`pnpm-workspace.yaml` 的发布年龄豁免与 `pnpm-lock.yaml` 同步更新
+  - **适配工具执行主机契约改名**：DSH 0.3 按 `exec-host-rename` 指南将 `ToolDefinition.environment` / `exec.environment` 改为 `host` / `exec.host`。四个显式评审工具改用 `host: 'independent'`，`test/plugin/index.test.ts` 同步断言该字段；执行主机远程调用的语义不变
+  - **其余发布差异核验结论**：`agent-creation-registry` / `declarative-agent-config`（本插件只调用 `ctx.agents.currentInitiator()`）、`session-data-service-binding` / `session-projection-*` / `session-state-map`（现有 `ArraySessionData` 快照测试保持通过）、`working-directory-context`、`unrecorded-session-preset` 与 `client-ui-rewind-removed` 均未触及本插件实际消费面；`workspaceChanges`、`settings`、`credentials`、`remote.models` 与客户端插槽的现有读取点保持兼容
+  - **回归门禁**：`test/plugin/index.test.ts` 新增 manifest 断言，钉住 `engines.dsh` 与全部 8 条 DSH peer 使用同一支持范围，防止版本线再次漂移
+
 ## 0.22.0 - 2026-12-05
 - **[DSH 0.2.3-alpha.4 / Cordis 4.2.0-alpha.3 / Schemastery 3.20.0-alpha.3] 同步最新宿主契约、模型目录 Remote 命名空间与远程 Environment 兼容**
   - **依赖与兼容范围**：19 条 `@deepseek-ai/dsh-*` 开发依赖精确锁定至 `0.2.3-alpha.4`（移除已无引用的 `dsh-compaction-basic`，新增开发/测试依赖 `dsh-session-data` 与 `dsh-session-store`，不列入 `peerDependencies` 以保持 0.2.0~0.2.3-alpha.3 兼容）；`@deepseek-ai/cordis` 开发依赖锁定至 `4.2.0-alpha.3` 且 `peerDependencies` 追加 `|| ^4.2.0-alpha.3`；`@deepseek-ai/schemastery` 开发依赖锁定至 `3.20.0-alpha.3`；`engines.dsh` 与 8 条 DSH peer 保持 `>=0.2.0-rc.1 <0.3.0-0`；同步更新 `pnpm-workspace.yaml` 与 `tsconfig.local.json`（清理已移除的 `dsh-client-ui-session-panel` / `dsh-compaction-basic` 映射并补齐 `dsh-session-data`、`dsh-session-store`、`@deepseek-ai/schemastery`）

@@ -11,7 +11,6 @@ describe('config - manual-only surface', () => {
     expect(resolved.evidenceMaxItemChars).toBe(20000)
     expect(resolved.evidenceMaxInputChars).toBe(60000)
     expect(resolved.workspaceEvidence).toBe(true)
-    expect(resolved.captureDecisions).toBe(true)
   })
 
   it('validates the explicit-review limits and still rejects empty routes', () => {

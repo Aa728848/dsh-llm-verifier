@@ -5,33 +5,15 @@ import type { SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives'
 
-/**
- * The one glyph still borrowed from the host, resolved by name across the two vocabularies this
- * plugin spans.
- *
- * DSH 0.1.7 renamed the whole host icon set from a size suffix to a stroke suffix
- * (`IconDataOutline16` → `IconDataOutlineRegular`). The icon module is external to this bundle, so
- * a named import of either spelling is `undefined` on a host on the other side of the rename — and
- * React throws on an undefined element type, which would take the entire settings page down
- * instead of dropping one glyph. Probing the namespace at runtime keeps one bundle working on
- * either line; a name that neither line defines renders nothing.
- *
- * The statistics mark is deliberately NOT in this list: every host glyph paints on `currentColor`,
- * so as a guide entry it rendered grey-on-navy. `VerifierSidebarIcon` paints its own brand ramp.
- */
-const hostIcons = uiPrimitives as unknown as Record<string, React.ComponentType<{ size?: number }> | undefined>
-const IconRefresh = hostIcons.IconRefreshOutlineRegular ?? hostIcons.IconRefreshOutline16 ?? (() => null)
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   zh, en, dictionaries, toolLabels, tFormat, useLanguage, detectLanguage,
   compact, money, duration, dateTime, type I18nDict,
-  type VerdictSummary, resolveCacheDirOnSave, sameSettingValue, sectionForSave,
-  computeJudgeCount, isVerdictFailed, formatPercentage, formatVerdictDetails,
+  resolveCacheDirOnSave, sameSettingValue, sectionForSave,
+  computeJudgeCount,
 } from '../model/client-i18n.ts'
 import { CRITERIA_PRESETS, DEFAULT_GROUND_TRUTH_NOTE, buildPairwisePrompt } from '../../scoring/core.ts'
 import {
@@ -45,6 +27,7 @@ import {
   serializeExtraJudges,
 } from '../model/client-judges.ts'
 import { startSettingsPageLoad } from '../model/client-loading.ts'
+import { registerVerifierActivity } from '../model/client-activity.ts'
 import {
   fallbackUseMediaQuery,
   readHostModelCatalog,
@@ -84,14 +67,11 @@ export type { Values } from '../model/client-fields.ts'
 
 export {
   zh, en, dictionaries, toolLabels, tFormat, useLanguage, detectLanguage, compact, money, duration, dateTime, type I18nDict,
-  type VerdictSummary, resolveCacheDirOnSave, sameSettingValue, sectionForSave,
-  computeJudgeCount, isVerdictFailed, formatPercentage, formatVerdictDetails,
+  resolveCacheDirOnSave, sameSettingValue, sectionForSave,
+  computeJudgeCount,
 }
 
 const NS = 'llm-verifier'
-interface DecisionCallView { label: string; channel: string; prompt: string; output: string; score?: number }
-interface DecisionRecordView { id: string; toolName: string; phase: string; provider: string; model: string; startedAt: number; calls: DecisionCallView[] }
-
 export interface Loaded { settings: SettingsNamespaceView; writable: boolean }
 interface ModelCatalogState {
   groups: readonly ModelProviderGroupView[]
@@ -99,13 +79,6 @@ interface ModelCatalogState {
   status: 'idle' | 'loading' | 'ready' | 'error'
   error: string | null
 }
-export interface RunStats { calls: number; attempts: number; retries: number; inputTokens: number; cachedInputTokens: number; outputTokens: number; reasoningTokens: number; cacheHits: number; cacheMisses: number; estimatedCostUsd: number; topLogprobScores: number; explicitTagScores: number; usageIncomplete?: boolean; channelFallbacks?: number }
-export interface InvocationRecord { id: string; toolName: string; sessionId?: string; startedAt: number; finishedAt: number; durationMs: number; success: boolean; errorName?: string; errorMessage?: string; provider: string; model: string; stats: RunStats; verdict?: VerdictSummary }
-interface DailyStatistics { date: string; invocations: number; successes: number; failures: number; calls: number; tokens: number; estimatedCostUsd: number; byTool: Record<string, number> }
-interface ToolStatistics { toolName: string; invocations: number; successes: number; failures: number; successRate: number; averageDurationMs: number; calls: number; tokens: number; cacheHits: number; cacheMisses: number; estimatedCostUsd: number }
-interface ModelStatistics { provider: string; model: string; invocations: number; calls: number; tokens: number; estimatedCostUsd: number }
-interface Totals extends RunStats { invocations: number; successes: number; failures: number; successRate: number; averageDurationMs: number; tokens: number; cacheHitRate: number; prefixCacheHitRate: number }
-interface StatisticsOverview { generatedAt: number; fromMs: number; toMs: number; sessionId?: string; totals: Totals; daily: DailyStatistics[]; tools: ToolStatistics[]; models: ModelStatistics[]; recent: InvocationRecord[] }
 interface VerifierRemote extends ModelCatalogRemote {
   $on?(event: string, listener: (...args: unknown[]) => void): () => void
   settings: {
@@ -144,9 +117,6 @@ interface VerifierRemote extends ModelCatalogRemote {
   }
 }
 
-export interface JudgeProbeView { label: string; provider: string; model: string; ok: boolean; channel?: string; channelProbed?: boolean; scoreA?: number; scoreB?: number; latencyMs: number; calls?: number; inputTokens?: number; cachedInputTokens?: number; outputTokens?: number; error?: string }
-export interface ProbeResultView { judges: JudgeProbeView[]; channelProbed?: boolean; rubric: { source: string; count: number; file?: string; error?: string } }
-
 interface VerifierSettingsProps {
   remote: VerifierRemote
   getRemoteService?: RemoteCatalogServiceGetter
@@ -154,22 +124,6 @@ interface VerifierSettingsProps {
   useMediaQuery?: NativeMediaQueryHook
   useDocumentPortal?: NativeDocumentPortalHook
 }
-interface StatisticsPageProps {
-  sessionId?: string
-  isGlobal?: boolean
-  /**
-   * Mount-scoped takeover of the Conversation composer, handed to the Conversation View instance only.
-   *
-   * The sidebar pane and the global dashboard share this page but stay mounted while the user
-   * chats, so only the registration behind the Conversation View gets the handle: it returns a
-   * disposer that restores the real composer.
-   */
-  blankComposerSeat?: () => () => void
-  rpc: {
-    call(channel: string, endpoint: string, payload: unknown, signal?: AbortSignal): Promise<{ ok: boolean; value?: unknown; error?: { message: string } }>
-  }
-}
-
 const shell: React.CSSProperties = { width: '100%', maxWidth: 720, display: 'flex', flexDirection: 'column', gap: 16, padding: '0 0 24px', color: 'var(--dsw-alias-label-primary)' }
 const settingsHeader: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6 }
 const settingsHeading: React.CSSProperties = { margin: 0, fontSize: 16, fontWeight: 500, lineHeight: '24px', color: 'var(--dsw-alias-label-primary)' }
@@ -204,11 +158,8 @@ const selectStyle: React.CSSProperties = { ...controlStyle, padding: '0 34px 0 1
 const inputStyle: React.CSSProperties = { ...controlStyle, padding: '0 12px' }
 const toggleStyle = (enabled: boolean): React.CSSProperties => ({ position: 'relative', flex: '0 0 auto', width: 40, height: 22, padding: 0, border: 0, borderRadius: 999, cursor: 'pointer', transition: 'background .15s ease', background: enabled ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-specific-input-major)' })
 const toggleThumbStyle = (enabled: boolean): React.CSSProperties => ({ position: 'absolute', top: 3, left: enabled ? 21 : 3, width: 16, height: 16, borderRadius: '50%', background: 'var(--dsw-static-neutral-00)', boxShadow: '0 1px 3px rgba(0,0,0,.28)', transition: 'left .15s ease' })
-const dashboardCard: React.CSSProperties = { border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-module-platform)', borderRadius: 16, boxShadow: '0 12px 36px var(--dsw-alias-bg-mask-2)' }
 const muted: React.CSSProperties = { color: 'var(--dsw-alias-label-tertiary)', fontSize: 12 }
 /** Chart palette rides the state aliases so bars and line stay legible in both themes. */
-const chartBarColor = 'var(--dsw-alias-state-business-primary)'
-const chartLineColor = 'var(--dsw-alias-state-warn-primary)'
 /** Status chip tones; each one mixes its own state token, so a fill, a ring and its text move together. */
 type StatusTone = 'pass' | 'warn' | 'error' | 'neutral'
 function toneChip(tone: StatusTone): React.CSSProperties {
@@ -230,7 +181,6 @@ function values(view: SettingsNamespaceView): Values { return valuesFromView(rec
 function message(error: unknown): string { return error instanceof Error ? error.message : String(error) }
 /** The endpoint answered but rejected the request: a transport fallback would only repeat it. */
 class EndpointError extends Error {}
-function startOfRange(days: number): number { const date = new Date(); date.setHours(0,0,0,0); date.setDate(date.getDate() - days + 1); return date.getTime() }
 function endOfToday(): number { const date = new Date(); date.setHours(0,0,0,0); date.setDate(date.getDate() + 1); return date.getTime() }
 
 const SETTINGS_CSS = `
@@ -823,380 +773,6 @@ export function VerifierSettings({ remote, getRemoteService, useMobile, useMedia
   </div>
 }
 
-function Metric({ label, value, note, accent }:{label:string;value:string;note:string;accent?:string}) {
-  return <div style={{...dashboardCard,padding:'16px 18px',minWidth:0}}><div style={muted}>{label}</div><div style={{fontSize:25,fontWeight:750,lineHeight:1.2,margin:'7px 0 5px',color:accent}}>{value}</div><div style={{...muted,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{note}</div></div>
-}
-
-function TrendChart({ daily, days, lang }:{daily:DailyStatistics[];days:number;lang:'zh'|'en'}) {
-  const t = dictionaries[lang]
-  const rows=useMemo(()=>{const map=new Map(daily.map(row=>[row.date,row]));const values:DailyStatistics[]=[];const start=new Date(startOfRange(days));for(let i=0;i<days;i+=1){const date=new Date(start);date.setDate(start.getDate()+i);const key=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');values.push(map.get(key)??{date:key,invocations:0,successes:0,failures:0,calls:0,tokens:0,estimatedCostUsd:0,byTool:{}})}return values},[daily,days])
-  const width=760,height=230,pad={l:44,r:24,t:20,b:38};const innerW=width-pad.l-pad.r,innerH=height-pad.t-pad.b
-  const max=Math.max(1,...rows.flatMap(row=>[row.invocations,row.calls]));const x=(index:number)=>pad.l+(rows.length<=1?innerW/2:index*innerW/(rows.length-1));const y=(value:number)=>pad.t+innerH-value/max*innerH
-  const points=rows.map((row,index)=>`${x(index)},${y(row.calls)}`).join(' ');const step=rows.length>16?Math.ceil(rows.length/7):Math.max(1,Math.ceil(rows.length/7));const barWidth=Math.max(3,Math.min(18,innerW/Math.max(rows.length,1)*.55))
-  return <div style={{width:'100%',overflowX:'auto'}}><svg viewBox={`0 0 ${width} ${height}`} style={{display:'block',width:'100%',minWidth:620,height:'auto'}} aria-label={t['chart.ariaLabel']}>
-    {[0,.25,.5,.75,1].map(ratio=><g key={ratio}><line x1={pad.l} x2={width-pad.r} y1={pad.t+innerH*ratio} y2={pad.t+innerH*ratio} stroke="var(--dsw-alias-border-l2)"/><text x={pad.l-8} y={pad.t+innerH*ratio+4} textAnchor="end" fontSize="10" fill="var(--dsw-alias-label-secondary)">{Math.round(max*(1-ratio))}</text></g>)}
-    {rows.map((row,index)=><rect key={row.date} x={x(index)-barWidth/2} y={y(row.invocations)} width={barWidth} height={pad.t+innerH-y(row.invocations)} rx="2" fill={chartBarColor} opacity=".82"/>)}
-    <polyline points={points} fill="none" stroke={chartLineColor} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round"/>
-    {rows.map((row,index)=>index%step===0||index===rows.length-1?<text key={row.date} x={x(index)} y={height-14} textAnchor="middle" fontSize="10" fill="var(--dsw-alias-label-secondary)">{Number(row.date.slice(5,7))}/{Number(row.date.slice(8,10))}</text>:null)}
-  </svg><div style={{display:'flex',justifyContent:'center',gap:18,...muted}}><span><i style={{display:'inline-block',width:8,height:8,borderRadius:2,background:chartBarColor,marginRight:6}}/>{t['chart.legendToolCalls']}</span><span><i style={{display:'inline-block',width:14,height:2,background:chartLineColor,marginRight:6,verticalAlign:'middle'}}/>{t['chart.legendModelCalls']}</span></div></div>
-}
-
-export function StatisticsPage({ sessionId, rpc, isGlobal, blankComposerSeat }: StatisticsPageProps) {
-  const lang = useLanguage()
-  const t = dictionaries[lang]
-  const labels = toolLabels[lang]
-  const [days, setDays] = useState(30)
-  const [sessionOnly, setSessionOnly] = useState(!isGlobal && Boolean(sessionId))
-  const [data, setData] = useState<StatisticsOverview | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [refresh, setRefresh] = useState(0)
-  // Decision snapshots are fetched on demand: they carry whole prompts, and a dashboard
-  // that loaded all of them would ship megabytes of text for rows nobody opened.
-  const [snapshot, setSnapshot] = useState<{ id: string; record?: DecisionRecordView; error?: string } | null>(null)
-  const snapshotRequest = useRef(0)
-  // Details are a controlled disclosure rather than a per-row <details>: both entry points then sit
-  // on the SAME line and each panel opens directly beneath it, instead of the snapshot landing
-  // under a details block that happens to be expanded.
-  const [openDetails, setOpenDetails] = useState<string | null>(null)
-  // A read-only dashboard has nothing to type into, yet the Conversation shell renders its
-  // composer for every View. The handle is only present on the Conversation View instance, and
-  // disposing it on unmount brings the real card back with its draft intact. Mount-only: the
-  // takeover belongs to this View's lifetime, and a host that rebuilds the injected props object
-  // must not make the seat flap between registrations.
-  const seatHandle = useRef(blankComposerSeat)
-  seatHandle.current = blankComposerSeat
-  useEffect(() => {
-    const take = seatHandle.current
-    if (typeof take !== 'function') return undefined
-    const dispose = take()
-    return () => { dispose() }
-  }, [])
-  const toggleSnapshot = async (id: string) => {
-    if (snapshot?.id === id) { setSnapshot(null); return }
-    const request = ++snapshotRequest.current
-    setSnapshot({ id })
-    const payload = { kind: 'decision', id }
-    try {
-      let record: DecisionRecordView | undefined
-      if (rpc && typeof rpc.call === 'function') {
-        try {
-          const result = await rpc.call('/api', 'llm-verifier/statistics', payload)
-          if (result && result.ok === true) record = (result.value as { decision?: DecisionRecordView }).decision
-          else if (result && result.ok === false) {
-            // A rejection is the host's real answer — "no snapshot for this row" is one of them —
-            // so it is shown as-is instead of being retried over the raw fetch endpoint.
-            if (snapshotRequest.current === request) setSnapshot({ id, error: result.error?.message ?? t['recent.decisionMissing'] })
-            return
-          }
-        } catch (rpcError) { console.warn('[llm-verifier] decision rpc.call failed, trying fetch fallback:', rpcError) }
-      }
-      if (record === undefined) {
-        const response = await fetch('/api/llm-verifier/statistics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
-        const body = await response.json().catch(() => undefined)
-        const value = body?.ok === true ? body.value : body?.result?.ok === true ? body.result.value : undefined
-        if (value === undefined || value === null) throw new EndpointError(body?.error?.message ?? body?.result?.error?.message ?? t['stats.requestFailed'])
-        record = (value as { decision?: DecisionRecordView }).decision
-      }
-      if (snapshotRequest.current === request) setSnapshot({ id, ...(record === undefined ? { error: t['recent.decisionMissing'] } : { record }) })
-    } catch (cause) {
-      if (snapshotRequest.current === request) setSnapshot({ id, error: message(cause) })
-    }
-  }
-  // Judge probe: one real, bounded call per configured judge. Not recorded in the statistics —
-  // it answers "which channel is this judge on, and is my rubric the one in effect", which the
-  // aggregate counters cannot.
-  const [probe, setProbe] = useState<{ busy: boolean; value?: ProbeResultView; error?: string } | null>(null)
-  const runProbe = async () => {
-    if (probe?.busy) return
-    setProbe({ busy: true })
-    const payload = { kind: 'probe' }
-    try {
-      let value: ProbeResultView | undefined
-      if (rpc && typeof rpc.call === 'function') {
-        try {
-          const result = await rpc.call('/api', 'llm-verifier/statistics', payload)
-          if (result && result.ok === true) value = result.value as ProbeResultView
-        } catch (rpcError) { console.warn('[llm-verifier] probe rpc.call failed, trying fetch fallback:', rpcError) }
-      }
-      if (value === undefined) {
-        const response = await fetch('/api/llm-verifier/statistics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
-        const body = await response.json().catch(() => undefined)
-        const fallback = body?.ok === true ? body.value : body?.result?.ok === true ? body.result.value : undefined
-        if (fallback === undefined || fallback === null) throw new EndpointError(body?.error?.message ?? body?.result?.error?.message ?? t['stats.requestFailed'])
-        value = fallback as ProbeResultView
-      }
-      setProbe({ busy: false, value })
-    } catch (cause) {
-      setProbe({ busy: false, error: message(cause) })
-    }
-  }
-  // Data belongs to the range/session that produced it: keeping the previous
-  // range's numbers under an error banner reads as if they were current.
-  const queryKey = days + '|' + sessionOnly + '|' + String(sessionId ?? '')
-  const lastQueryKey = useRef<string | undefined>(undefined)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true); setError(null)
-    if (lastQueryKey.current !== undefined && lastQueryKey.current !== queryKey) setData(null)
-    lastQueryKey.current = queryKey
-    const effectiveSessionId = sessionOnly && sessionId ? String(sessionId) : undefined
-    const queryPayload = {
-      fromMs: startOfRange(days),
-      toMs: endOfToday(),
-      timezoneOffsetMinutes: new Date().getTimezoneOffset(),
-      recentLimit: 50,
-      ...(effectiveSessionId ? { sessionId: effectiveSessionId } : {}),
-    }
-
-    const fetchOverview = async (): Promise<StatisticsOverview> => {
-      if (rpc && typeof rpc.call === 'function') {
-        try {
-          const result = await rpc.call('/api', 'llm-verifier/statistics', queryPayload, controller.signal)
-          if (result && result.ok) {
-            return result.value as StatisticsOverview
-          }
-          if (result && result.ok === false) {
-            throw new EndpointError(result.error?.message ?? t['stats.requestFailed'])
-          }
-        } catch (rpcError) {
-          if (controller.signal.aborted) throw rpcError
-          // A business rejection is the host's real answer; retrying it over the
-          // raw fetch endpoint would only duplicate the request and hide it.
-          if (rpcError instanceof EndpointError) throw rpcError
-          console.warn('[llm-verifier] rpc.call failed, trying fetch fallback:', rpcError)
-        }
-      }
-
-      try {
-        const response = await fetch('/api/llm-verifier/statistics', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(queryPayload),
-          signal: controller.signal,
-        })
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}: ${response.statusText || t['stats.requestFailed']}`)
-        }
-        const data = await response.json()
-        if (data && data.ok === true) {
-          return data.value as StatisticsOverview
-        }
-        if (data && data.type === 'server-response' && data.result?.ok === true) {
-          return data.result.value as StatisticsOverview
-        }
-        throw new EndpointError(data?.error?.message ?? data?.result?.error?.message ?? t['stats.requestFailed'])
-      } catch (fetchError) {
-        if (controller.signal.aborted) throw fetchError
-        if (fetchError instanceof EndpointError) throw fetchError
-        // Hosts without the exact Fetch route registry only answer on the plugin's own channel.
-        if (rpc && typeof rpc.call === 'function') {
-          const legacy = await rpc.call('/llm-verifier', 'statistics', queryPayload, controller.signal)
-          if (legacy && legacy.ok) return legacy.value as StatisticsOverview
-        }
-        throw fetchError
-      }
-    }
-
-    void fetchOverview()
-      .then(overview => {
-        if (!controller.signal.aborted) setData(overview)
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setError(message(cause))
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [days, sessionOnly, sessionId, refresh, rpc, t, queryKey])
-
-  const totals = data?.totals
-  return <main style={{ height: '100%', overflow: 'auto', boxSizing: 'border-box', padding: '22px clamp(16px, 3vw, 38px) 48px', color: 'var(--dsw-alias-label-primary)', background: 'radial-gradient(circle at 10% 0%, rgba(115,77,255,.09), transparent 32%), radial-gradient(circle at 100% 8%, rgba(47,197,201,.07), transparent 28%)' }}>
-    <div style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ display: 'grid', placeItems: 'center', width: 34, height: 34 }}>
-              <VerifierSidebarIcon size={26} />
-            </span>
-            <h2 style={{ margin: 0, fontSize: 23 }}>{isGlobal ? t['global.panelTitle'] : t['stats.pageTitle']}</h2>
-          </div>
-          <p style={{ margin: '7px 0 0 44px', ...muted }}>{isGlobal ? t['global.panelIntro'] : tFormat(t['stats.updatedAt'], { time: data ? dateTime(data.generatedAt, lang) : '--' })}</p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', padding: 3, borderRadius: 10, background: 'var(--dsw-alias-bg-multi-select)', border: '1px solid var(--dsw-alias-border-l2)' }}>
-            {[7, 30, 90].map(value => <button key={value} aria-pressed={days === value} onClick={() => setDays(value)} style={{ border: 0, borderRadius: 7, padding: '6px 10px', cursor: 'pointer', color: days === value ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-label-secondary)', background: days === value ? 'color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent)' : 'transparent' }}>{tFormat(t['stats.daysUnit'], { days: value })}</button>)}
-          </div>
-          {Boolean(sessionId) && <button aria-pressed={sessionOnly} onClick={() => setSessionOnly(value => !value)} style={{ border: '1px solid var(--dsw-alias-border-l3)', borderRadius: 9, padding: '7px 11px', cursor: 'pointer', color: sessionOnly ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-label-primary)', background: sessionOnly ? 'color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent)' : 'var(--dsw-alias-interactive-bg-hover)' }}>{sessionOnly ? t['stats.currentSession'] : t['stats.allSessions']}</button>}
-          <button type="button" disabled={probe?.busy === true} onClick={() => void runProbe()} style={{ border: '1px solid var(--dsw-alias-border-l3)', borderRadius: 9, padding: '7px 11px', cursor: 'pointer', color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-interactive-bg-hover)' }}>{probe?.busy === true ? t['probe.running'] : t['probe.button']}</button>
-          <button title={t['stats.refresh']} onClick={() => setRefresh(value => value + 1)} style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, borderRadius: 9, border: '1px solid var(--dsw-alias-border-l3)', color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-interactive-bg-hover)', cursor: 'pointer' }}><IconRefresh size={16} /></button>
-        </div>
-      </header>
-      {error && <div style={{ ...dashboardCard, padding: 18, borderColor: 'var(--dsw-alias-state-error-primary)', color: 'var(--dsw-alias-state-error-primary)' }}>{error}<div style={{ ...muted, marginTop: 6 }}>{t['stats.hostRestartHint']}</div></div>}
-      {probe !== null && <section style={{ ...dashboardCard, padding: '16px 18px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><strong>{t['probe.title']}</strong><span style={muted}>{t['probe.note']}</span></div>
-        {probe.error !== undefined && <div style={{ marginTop: 10, fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' }}>{probe.error}</div>}
-        {probe.value !== undefined && <>
-          <div style={{ ...muted, marginTop: 8 }}>{tFormat(t['probe.rubric'], { source: probe.value.rubric.source, count: probe.value.rubric.count, file: probe.value.rubric.file ?? '' })}</div>
-          {probe.value.rubric.error !== undefined && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--dsw-alias-state-warn-label)' }}>{tFormat(t['probe.rubricFallback'], { error: probe.value.rubric.error })}</div>}
-          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {probe.value.judges.map(judge => <div key={judge.label + judge.model} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', fontSize: 12, padding: '9px 11px', borderRadius: 9, background: 'var(--dsw-alias-interactive-bg-hover)' }}>
-              <span style={{ color: judge.ok ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-error-primary)', fontWeight: 600 }}>{judge.ok ? 'OK' : t['probe.failed']}</span>
-              <strong>{judge.label}</strong>
-              <span style={muted}>{judge.provider}/{judge.model}</span>
-              {judge.ok ? <>
-                {judge.channel !== undefined && <span style={muted}>{tFormat(t['probe.channel'], { channel: judge.channel })}{judge.channelProbed === true ? ' · ' + t['probe.reprobed'] : ''}</span>}
-                {judge.scoreA !== undefined && judge.scoreB !== undefined && <span style={muted}>{tFormat(t['probe.scores'], { a: formatPercentage(judge.scoreA), b: formatPercentage(judge.scoreB) })}</span>}
-                <span style={muted}>{tFormat(t['probe.latency'], { ms: String(judge.latencyMs) })}</span>
-                {judge.calls !== undefined && <span style={muted}>{tFormat(t['probe.calls'], { calls: String(judge.calls) })}</span>}
-              </> : <span style={{ color: 'var(--dsw-alias-state-error-primary)' }}>{judge.error}</span>}
-            </div>)}
-          </div>
-        </>}
-      </section>}
-      {loading && !data ? <div style={{ ...dashboardCard, padding: 32, textAlign: 'center', ...muted }}>{t['stats.loading']}</div> : <>
-        <section style={{ ...dashboardCard, padding: '22px 24px', display: 'grid', gridTemplateColumns: 'minmax(220px,1.4fr) minmax(240px,1fr)', gap: 24, alignItems: 'center' }}>
-          <div>
-            <div style={muted}>{tFormat(t['stats.costSummary'], { days })}</div>
-            <div style={{ fontSize: 38, fontWeight: 780, letterSpacing: '-.03em', margin: '5px 0' }}>{money(totals?.estimatedCostUsd ?? 0)}</div>
-            <div style={muted}>{tFormat(t['stats.callsSummary'], { invocations: compact(totals?.invocations ?? 0, lang), calls: compact(totals?.calls ?? 0, lang) })}</div>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '9px 16px', fontSize: 13 }}>
-            <span style={muted}>{t['stats.successCalls']}</span><strong>{compact(totals?.successes ?? 0, lang)} <small style={{ color: 'var(--dsw-alias-state-success-primary)' }}>▲ {((totals?.successRate ?? 0) * 100).toFixed(1)}%</small></strong>
-            <span style={muted}>{t['stats.failedCalls']}</span><strong>{compact(totals?.failures ?? 0, lang)}</strong>
-            <span style={muted}>{t['stats.avgDuration']}</span><strong>{duration(totals?.averageDurationMs ?? 0)}</strong>
-          </div>
-        </section>
-        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
-          <Metric label={t['metric.cacheHitRate']} value={((totals?.cacheHitRate ?? 0) * 100).toFixed(1) + '%'} note={tFormat(t['metric.cacheHitNote'], { hits: compact(totals?.cacheHits ?? 0, lang), total: compact((totals?.cacheHits ?? 0) + (totals?.cacheMisses ?? 0), lang) })} accent="var(--dsw-alias-state-success-primary)" />
-          <Metric label={t['metric.prefixCacheHitRate']} value={((totals?.prefixCacheHitRate ?? 0) * 100).toFixed(1) + '%'} note={tFormat(t['metric.prefixCacheHitNote'], { cached: compact(totals?.cachedInputTokens ?? 0, lang), input: compact((totals?.inputTokens ?? 0) + (totals?.cachedInputTokens ?? 0), lang) })} />
-          <Metric label={t['metric.tokens']} value={compact(totals?.tokens ?? 0, lang)} note={tFormat(t['metric.tokensNote'], { input: compact((totals?.inputTokens ?? 0) + (totals?.cachedInputTokens ?? 0), lang), output: compact(totals?.outputTokens ?? 0, lang) })} />
-          <Metric label={t['metric.avgModelCalls']} value={(totals?.invocations ?? 0) > 0 ? ((totals?.calls ?? 0) / (totals?.invocations ?? 1)).toFixed(1) : '0'} note={tFormat(t['metric.avgModelCallsNote'], { attempts: compact(totals?.attempts ?? 0, lang), retries: compact(totals?.retries ?? 0, lang) })} />
-          <Metric label={t['metric.scoringMode']} value={compact(totals?.topLogprobScores ?? 0, lang)} note={tFormat(t['metric.scoringModeNote'], { explicit: compact(totals?.explicitTagScores ?? 0, lang) })} />
-        </section>
-        <section style={{ ...dashboardCard, padding: '18px 20px 16px' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}><strong>{t['chart.title']}</strong><span style={muted}>{sessionOnly ? t['stats.currentSession'] : t['stats.allSessions']}</span></div><TrendChart daily={data?.daily ?? []} days={days} lang={lang} /></section>
-        <section style={{ ...dashboardCard, padding: '18px 18px 8px', overflow: 'hidden' }}><div style={{ display: 'flex', justifyContent: 'space-between', margin: '0 2px 12px' }}><strong>{t['table.title']}</strong><span style={muted}>{tFormat(t['table.toolCount'], { count: (data?.tools ?? []).length })}</span></div><div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 760 }}><thead><tr style={{ textAlign: 'left', color: 'var(--dsw-alias-label-secondary)', background: 'var(--dsw-alias-interactive-bg-hover)' }}>{[t['table.colTool'], t['table.colInvocations'], t['table.colSuccessRate'], t['table.colAvgDuration'], t['table.colModelCalls'], t['table.colTokens'], t['table.colCacheHits'], t['table.colEstimatedCost']].map(value => <th key={value} style={{ padding: '10px 12px', fontWeight: 500 }}>{value}</th>)}</tr></thead><tbody>{(data?.tools ?? []).map(tool => <tr key={tool.toolName} style={{ borderTop: '1px solid var(--dsw-alias-border-l2)' }}><td style={{ padding: '13px 12px' }}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: toolColors[tool.toolName] ?? '#8691a8', marginRight: 8 }} /><strong>{labels[tool.toolName] ?? tool.toolName}</strong><div style={{ ...muted, margin: '3px 0 0 16px' }}>{tool.toolName}</div></td><td style={{ padding: '13px 12px' }}>{compact(tool.invocations, lang)}</td><td style={{ padding: '13px 12px', color: tool.successRate >= .9 ? 'var(--dsw-alias-state-success-primary)' : tool.successRate >= .7 ? 'var(--dsw-alias-state-warn-label)' : 'var(--dsw-alias-state-error-primary)' }}>{(tool.successRate * 100).toFixed(1)}%</td><td style={{ padding: '13px 12px' }}>{duration(tool.averageDurationMs)}</td><td style={{ padding: '13px 12px' }}>{compact(tool.calls, lang)}</td><td style={{ padding: '13px 12px' }}>{compact(tool.tokens, lang)}</td><td style={{ padding: '13px 12px' }}>{tool.cacheHits}/{tool.cacheHits + tool.cacheMisses}</td><td style={{ padding: '13px 12px' }}>{money(tool.estimatedCostUsd)}</td></tr>)}{(data?.tools.length ?? 0) === 0 && <tr><td colSpan={8} style={{ padding: 28, textAlign: 'center', ...muted }}>{t['table.empty']}</td></tr>}</tbody></table></div></section>
-        <section style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(290px,.45fr)', gap: 16, alignItems: 'start' }}><div style={{ ...dashboardCard, padding: '18px 18px 8px', overflow: 'hidden' }}><div style={{ display: 'flex', justifyContent: 'space-between', margin: '0 2px 12px' }}><strong>{t['recent.title']}</strong><span style={muted}>{t['recent.maxCount']}</span></div><div style={{ maxHeight: 360, overflow: 'auto' }}>{(data?.recent ?? []).map(item => {
-            const verdictInfo = item.verdict ? formatVerdictDetails(item.verdict, t) : undefined
-            const failed = !item.success || (verdictInfo ? verdictInfo.isFailed : false)
-            const detailsOpen = openDetails === item.id
-            const panelStyle: React.CSSProperties = { margin: '8px 0 0 15px', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '8px 10px', background: 'var(--dsw-alias-interactive-bg-hover)', fontSize: 11 }
-            // The row is a column: identity plus timing on the first line, then the two controls on
-            // one line, then whichever panel they opened. Panels therefore span the whole row
-            // instead of being squeezed into the identity column.
-            return <div key={item.id} style={{ padding: '11px 8px', borderTop: '1px solid var(--dsw-alias-border-l2)' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(170px,1fr) auto', gap: 12 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: failed ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-success-primary)' }} />
-                  <strong style={{ fontSize: 13 }}>{labels[item.toolName] ?? item.toolName}</strong>
-                  <span style={muted}>{item.provider}/{item.model}</span>
-                </div>
-                {!item.success && <div title={item.errorMessage} style={{ margin: '5px 0 0 15px', fontSize: 11, color: 'var(--dsw-alias-state-error-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.errorMessage ?? item.errorName}</div>}
-                {item.verdict && verdictInfo && <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, margin: '6px 0 0 15px', fontSize: 11 }}>
-                  {verdictInfo.outcomeText && <span style={{ padding: '1px 5px', borderRadius: 4, fontWeight: 500, fontSize: 11, ...toneChip(verdictInfo.isFailed ? 'error' : item.verdict.outcome === 'tie' ? 'warn' : 'pass') }}>{verdictInfo.outcomeText}</span>}
-                  {verdictInfo.phaseText && <span style={{ padding: '1px 5px', borderRadius: 4, background: 'var(--dsw-alias-interactive-bg-hover)', color: 'var(--dsw-alias-label-secondary)', border: '1px solid var(--dsw-alias-border-l2)' }}>{verdictInfo.phaseText}</span>}
-                  {verdictInfo.scoreText && <span style={{ color: (typeof item.verdict.threshold === 'number' && typeof item.verdict.score === 'number' && item.verdict.score < item.verdict.threshold) ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-primary)' }}>{verdictInfo.scoreText}</span>}
-                  {verdictInfo.checkpointsText && <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>{verdictInfo.checkpointsText}</span>}
-                  {verdictInfo.criteriaText && <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>{verdictInfo.criteriaText}</span>}
-                  {verdictInfo.winnerText && <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>{verdictInfo.winnerText}</span>}
-                  {item.stats.usageIncomplete === true && <span style={{ padding: '1px 5px', borderRadius: 4, fontSize: 11, ...toneChip('warn') }}>{t['recent.detail.usageIncomplete']}</span>}
-                </div>}
-              </div>
-              <div style={{ textAlign: 'right' }}><div style={{ fontSize: 12 }}>{duration(item.durationMs)}</div><div style={{ ...muted, marginTop: 3 }}>{dateTime(item.startedAt, lang)}</div></div>
-              </div>
-              {/* Both entry points sit on ONE line, and each panel opens directly beneath the button
-                  that opened it: the snapshot used to render after a details block that merely
-                  happened to be expanded, which read as if it belonged to that block. */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0 0 15px' }}>
-                <button type="button" aria-expanded={snapshot?.id === item.id} onClick={() => void toggleSnapshot(item.id)} style={{ fontSize: 11, padding: '2px 7px', borderRadius: 5, cursor: 'pointer', color: 'var(--dsw-alias-label-secondary)', background: 'var(--dsw-alias-interactive-bg-hover)', border: '1px solid var(--dsw-alias-border-l2)' }}>{snapshot?.id === item.id ? t['recent.decisionHide'] : t['recent.decision']}</button>
-                <button type="button" aria-expanded={detailsOpen} onClick={() => setOpenDetails(current => current === item.id ? null : item.id)} style={{ fontSize: 11, padding: '2px 7px', borderRadius: 5, cursor: 'pointer', color: 'var(--dsw-alias-label-secondary)', background: 'var(--dsw-alias-interactive-bg-hover)', border: '1px solid var(--dsw-alias-border-l2)' }}>{detailsOpen ? t['recent.detailsHide'] : t['recent.details']}</button>
-              </div>
-              {snapshot?.id === item.id && <div style={panelStyle}>
-                {snapshot.error !== undefined && <div style={{ fontSize: 11, color: 'var(--dsw-alias-state-error-primary)' }}>{snapshot.error}</div>}
-                {snapshot.record === undefined && snapshot.error === undefined && <div style={{ ...muted, fontSize: 11 }}>{t['recent.decisionLoading']}</div>}
-                {snapshot.record !== undefined && snapshot.record.calls.length === 0 && <div style={{ ...muted, fontSize: 11 }}>{t['recent.decisionEmpty']}</div>}
-                {(snapshot.record?.calls ?? []).map((call, index) => <div key={index} style={{ marginBottom: index === snapshot.record!.calls.length - 1 ? 0 : 10 }}>
-                  <div style={{ fontSize: 11, color: 'var(--dsw-alias-label-secondary)' }}>{call.label} · {call.channel}{call.score === undefined ? '' : ' · ' + formatPercentage(call.score)}</div>
-                  <div style={{ fontSize: 11, marginTop: 4 }}>{t['recent.decisionPrompt']}</div>
-                  <pre style={{ margin: 0, maxHeight: 180, overflow: 'auto', fontSize: 11, whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: 'var(--dsw-alias-markdown-code-block)', padding: '6px 8px', borderRadius: 6 }}>{call.prompt}</pre>
-                  <div style={{ fontSize: 11, marginTop: 4 }}>{t['recent.decisionOutput']}</div>
-                  <pre style={{ margin: 0, maxHeight: 140, overflow: 'auto', fontSize: 11, whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: 'var(--dsw-alias-markdown-code-block)', padding: '6px 8px', borderRadius: 6 }}>{call.output}</pre>
-                </div>)}
-              </div>}
-              {detailsOpen && <div style={panelStyle}>
-                    {(item.verdict?.criteria?.length ?? 0) > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1fr) auto auto', gap: '4px 14px', marginBottom: 8 }}>
-                      <strong style={{ color: 'var(--dsw-alias-label-secondary)' }}>{t['recent.detail.criterion']}</strong>
-                      <strong style={{ color: 'var(--dsw-alias-label-secondary)' }}>{t['recent.detail.score']}</strong>
-                      <strong style={{ color: 'var(--dsw-alias-label-secondary)' }}>{t['recent.detail.threshold']}</strong>
-                      {item.verdict!.criteria!.map(criterion => {
-                        const threshold = typeof item.verdict!.threshold === 'number' ? item.verdict!.threshold : undefined
-                        const missed = threshold !== undefined && criterion.score < threshold
-                        return <Fragment key={criterion.id}>
-                          <span>{criterion.id}</span>
-                          <span style={{ color: missed ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-success-primary)' }}>{formatPercentage(criterion.score)}</span>
-                          <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>{threshold === undefined ? '—' : formatPercentage(threshold)}</span>
-                        </Fragment>
-                      })}
-                    </div>}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, color: 'var(--dsw-alias-label-secondary)' }}>
-                      <span>{tFormat(t['recent.detail.calls'], { calls: compact(item.stats.calls, lang) })}</span>
-                      <span>{tFormat(t['recent.detail.tokens'], { input: compact(item.stats.inputTokens, lang), cached: compact(item.stats.cachedInputTokens, lang), output: compact(item.stats.outputTokens, lang) })}</span>
-                      <span>{tFormat(t['recent.detail.scoreCache'], { hits: compact(item.stats.cacheHits, lang), misses: compact(item.stats.cacheMisses, lang) })}</span>
-                      <span>{tFormat(t['recent.detail.prefixCache'], { rate: ((item.stats.inputTokens + item.stats.cachedInputTokens) > 0 ? (100 * item.stats.cachedInputTokens / (item.stats.inputTokens + item.stats.cachedInputTokens)).toFixed(0) : '0') + '%' })}</span>
-                      <span>{tFormat(t['recent.detail.cost'], { cost: money(item.stats.estimatedCostUsd) })}</span>
-                      {(item.stats.channelFallbacks ?? 0) > 0 && <span>{tFormat(t['recent.detail.channelFallback'], { count: compact(item.stats.channelFallbacks ?? 0, lang) })}</span>}
-                    </div>
-                  </div>}
-            </div>
-          })}{(data?.recent.length ?? 0) === 0 && <div style={{ padding: 24, textAlign: 'center', ...muted }}>{t['recent.empty']}</div>}</div></div>
-          <div style={{ ...dashboardCard, padding: '18px' }}><strong>{t['models.title']}</strong><div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>{(data?.models ?? []).map(model => <div key={model.provider + '\0' + model.model} style={{ padding: '11px 12px', borderRadius: 10, background: 'var(--dsw-alias-interactive-bg-hover)' }}><div style={{ fontWeight: 650, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis' }}>{model.model}</div><div style={{ ...muted, marginTop: 3 }}>{model.provider}</div><div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 9, fontSize: 12 }}><span>{tFormat(t['models.calls'], { calls: compact(model.calls, lang) })}</span><span>{tFormat(t['models.tokens'], { tokens: compact(model.tokens, lang) })}</span><strong>{money(model.estimatedCostUsd)}</strong></div></div>)}{(data?.models.length ?? 0) === 0 && <div style={muted}>{t['models.empty']}</div>}</div></div></section>
-      </>}
-    </div>
-  </main>
-}
-
-/**
- * The statistics mark: a brand-gradient tile carrying the verifier's shield-and-check.
- *
- * The host's glyph vocabulary is monochrome by contract (every icon draws on
- * `currentColor`, and the guide capsule pins that ink to a grey label alias), so a
- * host icon registered as a guide entry always reads as grey-on-navy — dim next
- * to a plugin whose glyph is coloured. This mark therefore ships its own paint:
- * the same violet→blue→teal ramp the dashboard header already wears, a white
- * shield, and a check cut back out of the ramp in the badge's own coordinates.
- *
- * Props follow the host's `IconProps` shape (`size` is the square edge in px,
- * `className` is for placement), so the same component serves the guide capsule
- * (26px) and the dashboard header (26px in a 34px well).
- *
- * @param props - rendered size and placement class.
- * @returns the statistics badge.
- */
-export function VerifierSidebarIcon({ size = 26, className }: { size?: number; className?: string }) {
-  // useId keeps two badges on one page from sharing a gradient: a duplicate id
-  // would make the second one paint from the first one's <defs>. Colons are
-  // stripped because the id is referenced as a url(#…) fragment.
-  const gradientId = `llm-verifier-badge-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`
-  const paint = `url(#${gradientId})`
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
-      <defs>
-        <linearGradient id={gradientId} x1="1.5" y1="1" x2="22.5" y2="23" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#8A63FF" />
-          <stop offset="0.5" stopColor="#4F7BFF" />
-          <stop offset="1" stopColor="#2FC5C9" />
-        </linearGradient>
-      </defs>
-      <rect width="24" height="24" rx="7.5" fill={paint} />
-      <path d="M12 4.4 18.4 6.9v5.2c0 3.6-2.7 6.4-6.4 7.6-3.7-1.2-6.4-4-6.4-7.6V6.9L12 4.4Z" fill="#FFFFFF" fillOpacity="0.94" />
-      <path d="M8.8 12.3 11 14.5 15.3 9.7" stroke={paint} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
 /** Monochrome shield-check navigation glyph for `settings.section.icon` (DSH 0.2.2+ Settings nav). */
 export function VerifierSettingsNavIcon({ size = 16 }: { size?: number; active?: boolean }) {
   return (
@@ -1207,66 +783,10 @@ export function VerifierSettingsNavIcon({ size = 16 }: { size?: number; active?:
   )
 }
 
-export function GlobalVerifierDashboard({ rpc }: { rpc: any }) {
-  return <StatisticsPage rpc={rpc} isGlobal />
-}
-
-export function RightSidebarVerifierPanel({ rpc, sessionId }: { rpc: any; sessionId?: string }) {
-  return (
-    <div style={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-      <StatisticsPage rpc={rpc} sessionId={sessionId} />
-    </div>
-  )
-}
-
-export function RightSidebarVerifierTitle() {
-  const lang = useLanguage()
-  const t = dictionaries[lang]
-  return <span style={{ fontSize: 13, fontWeight: 500 }}>{t['slot.statistics']}</span>
-}
-
-export const inject = ['slots', 'connection', 'remote', 'remote.session', 'remote.settings']
-
-/**
- * Marker the blank-composer takeover elects with; the value itself is never read.
- *
- * Any non-null selector result elects the entry, so a shared frozen object keeps the selector pure
- * and allocation-free.
- */
-const BLANK_COMPOSER = Object.freeze({ blank: true })
+export const inject = ['slots', 'remote', 'remote.session', 'remote.settings']
 
 export function apply(ctx: ClientContext): void {
-  const connection = ctx.get('connection') as any
   const remote = ctx.remote as unknown as VerifierRemote
-  /**
-   * Collapse the resident composer while the statistics View is the active one.
-   *
-   * The Conversation shell renders its composer for EVERY View — a View can only opt into the
-   * overlay geometry (`data-conversation-composer-overlay`), never into its absence — so the input
-   * card covers the very table the dashboard exists to show. The selector-routed composer chain is
-   * the host's own replacement point: while this View is mounted one entry elects an empty
-   * composer, and disposing that entry on unmount restores the real card with its draft intact.
-   * Tried LAST (`priority` is ascending) so a pending approval, question or subagent takeover still
-   * wins the seat. A host that does not know the key leaves the composer in place instead of
-   * failing the page.
-   * @returns Disposer that hands the seat back to the resident composer.
-   */
-  const blankComposerSeat = (): (() => void) => {
-    try {
-      const dispose = ctx.slots.register({
-        name: 'conversation.composer' as never,
-        id: 'llm-verifier-blank',
-        priority: 1000,
-        select: () => BLANK_COMPOSER,
-      } as never, (() => null) as never)
-      return typeof dispose === 'function' ? dispose : () => {}
-    } catch (error) {
-      console.warn('[llm-verifier] composer takeover registration failed:', error)
-      return () => {}
-    }
-  }
-  const VERIFIER_TAB_KIND = 'llm-verifier'
-  const VERIFIER_TAB_ID = 'dsh-llm-verifier'
   const getRemoteService: RemoteCatalogServiceGetter = (name) => (typeof ctx.get === 'function' ? ctx.get(name) : undefined)
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
@@ -1279,63 +799,5 @@ export function apply(ctx: ClientContext): void {
     name: 'settings.section.icon',
     id: 'llm-verifier',
   }, VerifierSettingsNavIcon as never))
-  ctx.slots.inject('conversation.view', () => ctx.slots.register({
-    name: 'conversation.view',
-    id: 'llm-verifier-statistics',
-    order: 30,
-    label: () => (detectLanguage() === 'zh' ? zh['slot.statistics'] : en['slot.statistics']),
-    inject: () => ({ rpc: connection.rpc, blankComposerSeat }),
-  }, StatisticsPage as never))
-  const registerRightSidebar = (tabs: any): (() => void) | undefined => {
-    if (!tabs || typeof tabs.register !== 'function') return undefined
-    try {
-      const disposer = tabs.register({
-        id: VERIFIER_TAB_ID,
-        kind: VERIFIER_TAB_KIND,
-        priority: 'extension',
-        title: () => (detectLanguage() === 'zh' ? zh['slot.statistics'] : en['slot.statistics']),
-        guide: [{
-          // The host keys each guide cell by this id and hands it to the owner as `entryId`, so an
-          // entry without one renders as `undefined` — a stable literal keeps the cell identified.
-          id: VERIFIER_TAB_ID,
-          order: 45,
-          title: () => (detectLanguage() === 'zh' ? zh['guide.verifier.title'] : en['guide.verifier.title']),
-          description: () => (detectLanguage() === 'zh' ? zh['guide.verifier.desc'] : en['guide.verifier.desc']),
-          icon: VerifierSidebarIcon,
-        }],
-      })
-      return typeof disposer === 'function' ? disposer : undefined
-    } catch (error) {
-      console.warn('[llm-verifier] sidebar tab registration failed:', error)
-      return undefined
-    }
-  }
-
-  // ctx.inject() already runs its callback as soon as the service exists, so an
-  // extra ctx.get() pre-check registered the same tab type twice; the registry
-  // throws on a duplicate id and that throw used to be swallowed. The returned
-  // disposer is owned by the injecting scope, so a reload cannot leave a stale
-  // tab definition behind.
-  if (typeof (ctx as any).inject === 'function') {
-    try {
-      (ctx as any).inject(['sidebarRightTabs'], (subCtx: any) => {
-        const subTabs = typeof subCtx?.get === 'function' ? subCtx.get('sidebarRightTabs') : (subCtx as any)?.sidebarRightTabs
-        const disposer = registerRightSidebar(subTabs)
-        if (disposer) subCtx.effect(() => disposer)
-      })
-    } catch (error) {
-      console.warn('[llm-verifier] sidebar tab injection failed:', error)
-    }
-  }
-
-  ctx.slots.inject('sidebar.right.pane.tab' as never, () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab' as never,
-    key: VERIFIER_TAB_ID,
-    inject: () => ({ rpc: connection.rpc }),
-  } as never, RightSidebarVerifierPanel as never))
-
-  ctx.slots.inject('sidebar.right.pane.tab.title' as never, () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab.title' as never,
-    key: VERIFIER_TAB_ID,
-  } as never, RightSidebarVerifierTitle as never))
+  registerVerifierActivity(ctx)
 }

@@ -1,6 +1,5 @@
 import { addUsage, attachUsage, callVerifier, emptyUsage, partialUsage, predictScoringChannel, requestAttempts, type ScoringMode, type UsageStats, type VerifierClientConfig, type VerifierImage } from '../judge/caller.ts'
 import { ScoreCache, SingleFlight, stableHash, type CachedPairScore } from './cache.ts'
-import type { DecisionTrace } from '../telemetry/decisions.ts'
 import { costUsd } from '../judge/pricing.ts'
 import {
   DEFAULT_CRITERIA, DEFAULT_GROUND_TRUTH_NOTE, PROPOSAL_CRITERIA, accumulatePairs, buildPairwisePrompt, buildProgressPrompt,
@@ -39,7 +38,6 @@ export interface CompareOptions {
   groundTruthNote?: string
   repeats?: number
   images?: readonly VerifierImage[]
-  trace?: DecisionTrace
   /** Prefix for this comparison's decision-snapshot labels; one invocation that judges twice on the same criteria needs them distinguishable. */
   traceLabelPrefix?: string
   /**
@@ -115,7 +113,6 @@ export interface SelectOptions {
   pivots?: number
   seed?: number
   images?: readonly VerifierImage[]
-  trace?: DecisionTrace
   /** Review stage applied to every pair of the tournament; see {@link CompareOptions.reviewStage}. */
   reviewStage?: ReviewStage
   /** Task domain for the prompt's role sentence; normally the criteria preset id. */
@@ -373,7 +370,6 @@ export class VerifierEngine {
         fellBack = completion.channelFallback === true
         // Traced here, not in scoreOne(): a cache hit or a merged in-flight call makes no
         // model call, and a snapshot that showed one anyway would be a fabrication.
-        options.trace?.({ label: (options.traceLabelPrefix ?? '') + criterion.name + ' repeat ' + (repeat + 1), channel: completion.scoringMode, prompt, output: completion.text, score: scoreA })
         // Parsed against exactly what this prompt offered; anything unverifiable is dropped.
         const diagnostics = parseDiagnostics(completion.text, { criteria: [criterion.name, criterion.id], evidence: PAIRWISE_EVIDENCE })
         return { scoreA, scoreB, usage: completion.usage, scoringMode: completion.scoringMode, diagnostics, createdAt: Date.now() }
@@ -674,7 +670,6 @@ export class VerifierEngine {
           groundTruthNote: options.groundTruthNote,
           repeats: options.repeats,
           images: options.images,
-          trace: options.trace,
           ...(options.reviewStage === undefined ? {} : { reviewStage: options.reviewStage }),
           ...(options.domain === undefined ? {} : { domain: options.domain }),
           ...(options.context === undefined ? {} : { context: options.context }),
@@ -691,7 +686,7 @@ export class VerifierEngine {
     return { rewards, judgeRewards, judgeOk, judgeErrors, judgeCalls, stats: this.finishStats(stats), diagnostics }
   }
 
-  async track(problem: string, steps: readonly string[], checkpoints: readonly number[], repeats = 2, signal?: AbortSignal, images?: readonly VerifierImage[], trace?: DecisionTrace): Promise<{ scores: number[]; perRepeat: number[][]; calls: number; stats: RunStats; judges: JudgeScore[]; diagnostics: Diagnostic[] }> {
+  async track(problem: string, steps: readonly string[], checkpoints: readonly number[], repeats = 2, signal?: AbortSignal, images?: readonly VerifierImage[]): Promise<{ scores: number[]; perRepeat: number[][]; calls: number; stats: RunStats; judges: JudgeScore[]; diagnostics: Diagnostic[] }> {
     if (!steps.length || !checkpoints.length) throw new Error('llm-verifier: steps and checkpoints must not be empty')
     for (const checkpoint of checkpoints) if (!Number.isSafeInteger(checkpoint) || checkpoint < 1 || checkpoint > steps.length) throw new Error('llm-verifier: each checkpoint must be an integer between 1 and steps.length')
     const prompt = buildProgressPrompt(problem, steps, checkpoints)
@@ -712,7 +707,6 @@ export class VerifierEngine {
               // One snapshot per repeat for the primary judge only: extra judges would
               // multiply the record past its budget, and the primary is what the verdict
               // reports.
-              if (k === 0) trace?.({ label: 'progress repeat ' + (repeatIndex + 1) + '/' + repeats + (this.clients.length > 1 ? ' judge 1/' + this.clients.length : ''), channel: completion.scoringMode, prompt, output: completion.text, score: scores[scores.length - 1] })
               // The prompt offered the checkpoint labels c1..cN and the task block as citable
               // evidence; anything else the judge cites is dropped by the parser.
               const labels = checkpoints.map((_, index) => 'c' + (index + 1))
